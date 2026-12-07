@@ -29,6 +29,10 @@ export type {
   ScanCatalogEntryResult,
   CaptureEventType,
   CaptureInput,
+  Contribution,
+  ContributionDetail,
+  ContributionState,
+  ContributionsRefreshResult,
   CheckSkillUpdatesResult,
   ClassifyAssetInput,
   ClassifyAssetResult,
@@ -54,6 +58,7 @@ export type {
   HubIssueAction,
   HubIssueKind,
   HubIssuesResult,
+  HubSettings,
   ImportAssetInput,
   ImproveAssetInput,
   ImproveAssetResult,
@@ -88,6 +93,7 @@ export type {
   SyncConnectInput,
   SyncStatus,
   UpdateAiSettingsInput,
+  UpdateHubSettingsInput,
   UpdateSkillsResult,
   ValidationResult
 } from "@chain-hub/contracts";
@@ -103,3 +109,13 @@ export type FilterKind = AssetKind | "__all__";
 
 /** Library ownership filter: all assets, hub-editable only, or upstream-locked skills. */
 export type OwnershipFilter = "all" | "editable" | "upstream";
+
+/** Library sort options. */
+export type AssetSortOption = "default" | "active" | "newest" | "name" | "name-desc";
+
+/** Library status filter: all, update available, or needing attention. */
+export type AssetStatusFilter = "all" | "updates" | "issues";
+
+/** Library time range filter: all time, past 7 days, past 30 days. */
+export type AssetTimeFilter = "all" | "7d" | "30d";
+

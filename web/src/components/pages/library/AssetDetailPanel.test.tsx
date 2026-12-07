@@ -111,6 +111,18 @@ describe('AssetDetailPanel tabs & sidecars', () => {
     expect(screen.queryByRole('button', { name: /\+ Files/i })).not.toBeInTheDocument();
   });
 
+  it('dismisses the panel via the close button and Escape', async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    renderWithProviders(<AssetDetailPanel {...baseProps} onBack={onBack} />);
+
+    await user.click(screen.getByRole('button', { name: 'Close details panel' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    await user.keyboard('{Escape}');
+    expect(onBack).toHaveBeenCalledTimes(2);
+  });
+
   it('allows opening a sidecar file via dropdown and viewing it in read-only tab', async () => {
     const user = userEvent.setup();
     vi.spyOn(libraryApi, 'getSkillFile').mockResolvedValue({

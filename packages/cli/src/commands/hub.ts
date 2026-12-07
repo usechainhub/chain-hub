@@ -9,12 +9,16 @@ import {
   summarizeAgentsSkillSync,
   syncAgentsSkillsIntoHub
 } from "@chain-hub/domain";
+import {
+  resolveChainHubApiPort,
+  resolveChainHubWebPort
+} from "@chain-hub/contracts/dev-ports";
 import { resolveChainHome } from "@chain-hub/storage";
 import { isAddressInUseError, startServer } from "@chain-hub/server";
 
 export interface HubCommandOptions {
   chainHome?: string;
-  port: string;
+  port?: string;
   open: boolean;
   /** Directory of the running CLI entry (src/ in dev, dist/ when published). */
   cliDir: string;
@@ -75,8 +79,8 @@ export async function checkExistingHub(port: number): Promise<{ isRunning: boole
       return null;
     }
 
-    if (port === 2342) {
-      const viteUrl = "http://localhost:4320";
+    if (port === resolveChainHubApiPort()) {
+      const viteUrl = `http://localhost:${resolveChainHubWebPort()}`;
       try {
         const viteRes = await fetch(viteUrl, { signal: AbortSignal.timeout(300) });
         if (viteRes.ok) {
@@ -141,7 +145,7 @@ export async function runHubCommand(options: HubCommandOptions): Promise<void> {
     console.log("First run complete — hub structure created.\n");
   }
 
-  const port = parsePort(options.port);
+  const port = options.port === undefined ? resolveChainHubApiPort() : parsePort(options.port);
   if (port === null) {
     console.error(`Invalid port: ${options.port}. Must be an integer between 1 and 65535.`);
     process.exitCode = 1;

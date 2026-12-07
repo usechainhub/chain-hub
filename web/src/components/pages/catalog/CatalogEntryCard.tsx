@@ -46,8 +46,9 @@ export function CatalogEntryCard({
         />
         <div className="grid min-w-0 flex-1 gap-1 overflow-hidden">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 truncate text-sm font-medium text-foreground">{entry.name}</span>
-            <Badge variant="accent">{meta.label}</Badge>
+            <span className="min-w-0 truncate text-sm font-medium text-foreground" title={entry.name}>
+              {entry.name}
+            </span>
             {entry.installed ? <Badge variant="success">Installed</Badge> : null}
             {updateAvailable ? <Badge variant="accent">Update available</Badge> : null}
           </div>

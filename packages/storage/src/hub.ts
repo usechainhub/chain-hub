@@ -3,6 +3,7 @@ import {
   type AgentsSkillsDrift,
   type AssetKind,
   type AssetRecord,
+  type EditorSyncRecord,
   type HubIssue,
   type HubIssueAction,
   type HubIssuesResult,
@@ -16,6 +17,7 @@ import {
 } from "@chain-hub/contracts";
 
 import { initializeHub, listAssets, readMeta, resolveChainHome, validateHub } from "./core.js";
+import { listEditorSyncRecords } from "./editor-sync-store.js";
 import { getIntegrations } from "./integrations.js";
 import { readSecurityScans } from "./security-store.js";
 import { detectAgentsSkillsDrift } from "./skill-agents.js";
@@ -57,18 +59,20 @@ export interface HubIssueInputs {
   drift: AgentsSkillsDrift;
   lock: SkillsLockFile;
   scans: SecurityScansFile;
+  editorSync: EditorSyncRecord[];
   /** Null when sync state can't be read — the sync API reports hard failures itself. */
   sync: SyncStatus | null;
 }
 
 /** One read pass over everything the issue list needs (shared with getHealth). */
 export async function collectHubIssueInputs(chainHome: string): Promise<HubIssueInputs> {
-  const [validation, assets, drift, lock, scans] = await Promise.all([
+  const [validation, assets, drift, lock, scans, editorSync] = await Promise.all([
     validateHub(chainHome),
     listAssets(chainHome),
     detectAgentsSkillsDrift(chainHome),
     readSkillsLock(chainHome),
-    readSecurityScans(chainHome)
+    readSecurityScans(chainHome),
+    listEditorSyncRecords(chainHome)
   ]);
 
   let sync: SyncStatus | null = null;
@@ -78,12 +82,12 @@ export async function collectHubIssueInputs(chainHome: string): Promise<HubIssue
     sync = null;
   }
 
-  return { validation, assets, drift, lock, scans, sync };
+  return { validation, assets, drift, lock, scans, editorSync, sync };
 }
 
 /** Pure: the unified problem list from collected inputs, sorted errors-first. */
 export function buildHubIssues(inputs: HubIssueInputs): HubIssue[] {
-  const { validation, assets, drift, lock, scans, sync } = inputs;
+  const { validation, assets, drift, lock, scans, editorSync, sync } = inputs;
   const issues: HubIssue[] = [];
   const presentAssets = new Set(assets.map((asset) => `${asset.kind}/${asset.name}`));
   const openAsset = (name: string): HubIssueAction[] =>
@@ -186,6 +190,28 @@ export function buildHubIssues(inputs: HubIssueInputs): HubIssue[] {
       assetKind,
       assetName: name,
       actions: present ? ["open-asset"] : ["remove-scan"]
+    });
+  }
+
+  for (const record of editorSync) {
+    const failed = record.state === "failed";
+    const key = record.kind && record.name ? `${record.kind}/${record.name}` : null;
+    const scope = key ?? record.operationId ?? "setup";
+    issues.push({
+      id: failed ? `editor-sync:${record.editorId}:${scope}` : `editor-sync:pending:${scope}`,
+      severity: failed ? "error" : "warning",
+      kind: "editor-sync",
+      title: failed
+        ? key
+          ? `${record.editorLabel} is out of date for ${key}`
+          : `${record.editorLabel} setup failed`
+        : key
+          ? `Editor update interrupted for ${key}`
+          : "Editor update interrupted",
+      detail: failed ? record.error : "Chain Hub stopped before every editor was updated.",
+      assetKind: record.kind,
+      assetName: record.name,
+      actions: key && presentAssets.has(key) ? ["retry-editor-sync", "open-asset"] : ["retry-editor-sync"]
     });
   }
 

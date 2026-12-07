@@ -1,3 +1,11 @@
+/** Unambiguous calendar date ("8 Jun 2026") for stamps where the time adds noise. */
+export function formatDate(value: string | null): string {
+  if (!value) return 'Never';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Never';
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+}
+
 export function formatSyncTime(value: string | null): string {
   if (!value) return 'Never';
   const date = new Date(value);

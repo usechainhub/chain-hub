@@ -60,7 +60,7 @@ export function FoldHistoryCard() {
         <div className="grid gap-1">
           <CardTitle>Fold history</CardTitle>
           <p className="text-xs text-muted-foreground">
-            Audit trail of applied folds — findings, folded reports and before/after per skill. Read-only;
+            Audit trail of applied folds: findings, folded reports and before/after per skill. Read-only;
             revert by copying the Before block back into the skill.
           </p>
         </div>

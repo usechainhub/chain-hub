@@ -84,9 +84,10 @@ export function LibraryNavItem() {
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger
             aria-label="Library"
+            data-glide-row
             className={cn(
               'flex size-8 items-center justify-center rounded-xl text-sidebar-foreground outline-hidden ring-sidebar-ring transition-colors',
-              'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2',
+              'hover:text-sidebar-accent-foreground focus-visible:ring-2',
               'data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground',
               '[&_svg]:size-4 [&_svg]:shrink-0',
               isLibraryRoute && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
@@ -132,9 +133,10 @@ export function LibraryNavItem() {
     <SidebarMenuItem>
       <Collapsible className="group/collapsible w-full" onOpenChange={setOpen} open={open}>
         <div
+          data-glide-row
           className={cn(
             'flex w-full items-center gap-0.5 rounded-xl transition-colors',
-            'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+            'hover:text-sidebar-accent-foreground',
             isLibraryRoute && activeKind === null && 'bg-sidebar-accent text-sidebar-accent-foreground'
           )}
         >

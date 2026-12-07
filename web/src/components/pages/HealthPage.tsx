@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/common/EmptyState';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
-import { errorMessage, healthApi, libraryApi, securityApi } from '@/lib/api';
+import { errorMessage, healthApi, integrationsApi, libraryApi, securityApi } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/format-time';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
@@ -168,12 +168,37 @@ export function HealthPage() {
     }
   });
 
+  const retryEditorSync = useMutation({
+    mutationFn: async () => integrationsApi.retrySync(),
+    onSuccess: ({ remaining }) => {
+      invalidateHealthData();
+      if (remaining > 0) {
+        toast.warning(`${remaining} editor update${remaining === 1 ? '' : 's'} still unfinished`);
+      } else {
+        toast.success('Editors are up to date');
+      }
+    },
+    onError: (error) => {
+      toast.error(errorMessage(error, 'Unable to update editors'));
+    }
+  });
+
   if (health.isLoading) {
     return <PageSkeleton variant="dashboard" />;
   }
 
   if (health.isError || !health.data) {
-    return <EmptyState description="The health report is temporarily unavailable." title="Unable to load health" />;
+    return (
+      <EmptyState
+        action={
+          <Button onClick={() => void health.refetch()} size="sm" variant="secondary">
+            Retry
+          </Button>
+        }
+        description="The health report is temporarily unavailable."
+        title="Unable to load health"
+      />
+    );
   }
 
   const report = health.data;
@@ -184,7 +209,7 @@ export function HealthPage() {
     <section className="mx-auto grid w-full max-w-5xl gap-8">
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">Health</h2>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Health</h1>
           <Badge variant={overall.variant}>{overall.label}</Badge>
           <Button
             aria-label="Re-check all subsystems"
@@ -224,6 +249,7 @@ export function HealthPage() {
             key={subsystem.id}
             onRelink={setRelinkTarget}
             removeScan={removeScan}
+            retryEditorSync={retryEditorSync}
             retryCheck={retryCheck}
             retryUpdate={retryUpdate}
             title={`Open issues: ${subsystem.label}`}

@@ -19,7 +19,9 @@ import type {
   UpdateSkillsResult,
   ValidationResult,
   AiSettingsPublic,
+  HubSettings,
   UpdateAiSettingsInput,
+  UpdateHubSettingsInput,
   CheckSkillUpdatesResult,
   HubIssuesResult,
   SkillCheckItemResult,
@@ -38,6 +40,9 @@ import type {
   SkillFileContent,
   CaptureInput,
   CaptureEvent,
+  Contribution,
+  ContributionDetail,
+  ContributionsRefreshResult,
   FoldArtifact,
   FoldArtifactSummary,
   FoldLearningsInput,
@@ -172,7 +177,8 @@ export type { RescanAssetsResult };
 // Integrations API
 export const integrationsApi = {
   getAll: () => getJson<Integration[]>('/api/integrations'),
-  setup: () => sendJson<Integration[]>('/api/integrations/setup', 'POST')
+  setup: () => sendJson<Integration[]>('/api/integrations/setup', 'POST'),
+  retrySync: () => sendJson<{ remaining: number }>('/api/integrations/retry-sync', 'POST')
 };
 
 // Sync API — GitHub-backed cloud backup of the hub folder
@@ -204,7 +210,24 @@ export const learningsApi = {
     getJson<FoldArtifact>(`/api/learnings/folds/${encodeURIComponent(date)}/${encodeURIComponent(skill)}`)
 };
 
+// Contributions API — upstream PRs prepared from fold artifacts
+export const contributionsApi = {
+  list: () => getJson<Contribution[]>('/api/contributions'),
+  get: (date: string, skill: string) =>
+    getJson<ContributionDetail>(`/api/contributions/${encodeURIComponent(date)}/${encodeURIComponent(skill)}`),
+  refresh: () => sendJson<ContributionsRefreshResult>('/api/contributions/refresh', 'POST')
+};
+
 export type { CaptureEvent };
+
+// Hub-level feature switches
+export const hubSettingsApi = {
+  get: () => getJson<HubSettings>('/api/settings/hub'),
+  update: (data: UpdateHubSettingsInput) =>
+    sendJson<HubSettings>('/api/settings/hub', 'PUT', data)
+};
+
+export type { HubSettings, UpdateHubSettingsInput };
 
 // AI settings + prompt drafting
 export const aiSettingsApi = {

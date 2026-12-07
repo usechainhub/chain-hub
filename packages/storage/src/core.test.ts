@@ -56,16 +56,16 @@ describe("asset names and paths", () => {
 });
 
 describe("initializeHub", () => {
-  it("seeds the welcome skill and learnings rule on first run only", async () => {
+  it("seeds the welcome skill on first run only — learnings is opt-in", async () => {
     const hub = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-core-"));
     const first = await initializeHub(hub);
     expect(first.isFirstRun).toBe(true);
-    expect((await scanAssets(hub)).map((asset) => asset.id)).toEqual(["rules:chain-hub-learnings", "skills:welcome"]);
+    expect((await scanAssets(hub)).map((asset) => asset.id)).toEqual(["skills:welcome"]);
 
     await fs.rm(path.join(hub, "skills", "welcome"), { recursive: true });
     const second = await initializeHub(hub);
     expect(second.isFirstRun).toBe(false);
-    expect((await scanAssets(hub)).map((asset) => asset.id)).toEqual(["rules:chain-hub-learnings"]);
+    expect((await scanAssets(hub)).map((asset) => asset.id)).toEqual([]);
   });
 });
 

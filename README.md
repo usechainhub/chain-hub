@@ -89,6 +89,7 @@ node packages/cli/dist/index.js --chain-home ./.sandbox-hub hub --port 3456
 | `chain setup` | Sync the hub into every installed editor and import new `~/.agents` skills |
 | `chain guide` | Show the guided setup checklist |
 | `chain hub [--port N] [--no-open]` | Start the local dashboard (default port 2342, auto-opens browser) |
+| `chain uninstall [--dry-run] [--yes]` | Remove all editor projections and delete the hub folder (see [Uninstalling](https://www.chainhub.one/docs/uninstalling)) |
 
 ### Asset management
 
@@ -178,7 +179,7 @@ chain reflect
 To unlink:
 
 ```bash
-bun unlink @chain-hub/cli
+bun unlink @usechain/chain-hub
 ```
 
 > The `chain` binary calls `dist/index.js` inside `packages/cli/`. Always run `bun run build` after code changes when using the linked binary.

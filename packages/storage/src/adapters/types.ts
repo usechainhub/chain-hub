@@ -23,4 +23,10 @@ export interface EditorAdapter {
   resync(chainHome: string, homeDir: string, assets: AssetDetail[]): Promise<void>;
   /** Native files that exist but aren't yet Chain-Hub-managed (no ownership marker) — candidates to import. */
   discover(homeDir: string): Promise<DiscoveredCandidate[]>;
+  /**
+   * Full-removal hook for leftovers that per-asset `removeAsset` and `resync([])`
+   * don't cover — plugin manifests/dirs, fully-generated merge files. Called by
+   * `chain uninstall` after every managed asset and merged entry is gone.
+   */
+  teardown?(chainHome: string, homeDir: string): Promise<void>;
 }

@@ -42,6 +42,32 @@ function userContent(existing: string): string {
   return [before, after].filter(Boolean).join("\n\n");
 }
 
+/**
+ * Strips the `chain-hub:rules` section from an AGENTS.md file, deleting the file
+ * entirely when nothing outside the section (or a fully-generated legacy file)
+ * remains. User content outside the section is preserved byte-for-byte.
+ */
+export async function removeRulesSection(filePath: string): Promise<void> {
+  if (!(await pathExists(filePath))) {
+    return;
+  }
+
+  const existing = await fs.readFile(filePath, "utf8");
+  const kept = userContent(existing);
+
+  if (kept === existing.trim() && !existing.includes(RULES_SECTION_START) && !hasHeaderMarker(existing)) {
+    // No Chain Hub content — nothing to strip.
+    return;
+  }
+
+  if (!kept) {
+    await fs.unlink(filePath);
+    return;
+  }
+
+  await fs.writeFile(filePath, `${kept}\n`, "utf8");
+}
+
 export async function rebuildAgentsMdFile(filePath: string, ruleAssets: AssetDetail[]): Promise<void> {
   const existing = (await pathExists(filePath)) ? await fs.readFile(filePath, "utf8") : "";
   const kept = userContent(existing);

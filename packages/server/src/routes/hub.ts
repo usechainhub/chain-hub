@@ -7,6 +7,7 @@ import {
   getHubHealth,
   getHubIssues,
   getIntegrationStatus,
+  retryHubEditorSync,
   validateChainHub
 } from "@chain-hub/domain";
 
@@ -41,6 +42,11 @@ export function registerHubRoutes(app: Hono, options: RouteOptions): void {
   app.post("/api/integrations/setup", async (context) => {
     const integrations = await connectEditors(options.chainHome);
     return context.json(integrations);
+  });
+
+  app.post("/api/integrations/retry-sync", async (context) => {
+    const result = await retryHubEditorSync(options.chainHome);
+    return context.json(result);
   });
 
   app.get("/api/setup", async (context) => {

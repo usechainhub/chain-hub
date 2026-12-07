@@ -96,7 +96,7 @@ export function AssetFileTabs({
         })}
       </div>
 
-      <div className="relative shrink-0 pl-2" ref={filesMenuRef}>
+      <div className="relative shrink-0 pl-2 xl:hidden" ref={filesMenuRef}>
         <Button
           className="h-7 gap-1 px-2 text-xs font-mono text-muted-foreground hover:text-foreground"
           onClick={onToggleFilesMenu}

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { resolveChainHubApiPort, resolveChainHubWebPort } from "@chain-hub/contracts/dev-ports";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -23,8 +24,15 @@ const { runHubCommand } = await import("./hub.js");
 
 let hub: string;
 let cliDir: string;
+let savedApiPort: string | undefined;
+let savedWebPort: string | undefined;
 
 beforeEach(async () => {
+  savedApiPort = process.env.CHAIN_HUB_PORT;
+  savedWebPort = process.env.CHAIN_HUB_WEB_PORT;
+  // Pin the resolved ports — worktree .env offsets would otherwise shift them.
+  process.env.CHAIN_HUB_PORT = "2342";
+  process.env.CHAIN_HUB_WEB_PORT = "4320";
   hub = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-cli-hub-cmd-"));
   cliDir = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-cli-dir-"));
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -35,6 +43,10 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  if (savedApiPort === undefined) delete process.env.CHAIN_HUB_PORT;
+  else process.env.CHAIN_HUB_PORT = savedApiPort;
+  if (savedWebPort === undefined) delete process.env.CHAIN_HUB_WEB_PORT;
+  else process.env.CHAIN_HUB_WEB_PORT = savedWebPort;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   mocks.startServer.mockClear();
@@ -81,38 +93,41 @@ describe("runHubCommand", () => {
   });
 
   it("detects an already-running hub and opens the dev server URL when Vite is active", async () => {
+    const apiPort = resolveChainHubApiPort();
+    const webPort = resolveChainHubWebPort();
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => {
       const urlString = String(url);
-      if (urlString.includes("2342/api/overview")) {
+      if (urlString.includes(`${apiPort}/api/overview`)) {
         return new Response(JSON.stringify({ chainHome: hub }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (urlString.includes("4320")) {
+      if (urlString.includes(`${webPort}`)) {
         return new Response("<html><title>Chain Hub</title></html>", { status: 200 });
       }
       return new Response("not found", { status: 404 });
     }));
 
-    await runHubCommand({ chainHome: hub, port: "2342", open: true, cliDir });
+    await runHubCommand({ chainHome: hub, port: String(apiPort), open: true, cliDir });
 
     expect(mocks.startServer).not.toHaveBeenCalled();
-    expect(mocks.execFile).toHaveBeenCalledWith(expect.any(String), expect.arrayContaining(["http://localhost:4320"]), expect.any(Function));
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("http://localhost:4320"));
+    expect(mocks.execFile).toHaveBeenCalledWith(expect.any(String), expect.arrayContaining([`http://localhost:${webPort}`]), expect.any(Function));
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(`http://localhost:${webPort}`));
   });
 
   it("detects an already-running hub and opens direct URL when Vite is not active", async () => {
+    const apiPort = resolveChainHubApiPort();
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => {
       const urlString = String(url);
-      if (urlString.includes("2342/api/overview")) {
+      if (urlString.includes(`${apiPort}/api/overview`)) {
         return new Response(JSON.stringify({ chainHome: hub }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       throw new Error("connection refused");
     }));
 
-    await runHubCommand({ chainHome: hub, port: "2342", open: true, cliDir });
+    await runHubCommand({ chainHome: hub, port: String(apiPort), open: true, cliDir });
 
     expect(mocks.startServer).not.toHaveBeenCalled();
-    expect(mocks.execFile).toHaveBeenCalledWith(expect.any(String), expect.arrayContaining(["http://127.0.0.1:2342"]), expect.any(Function));
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("http://127.0.0.1:2342"));
+    expect(mocks.execFile).toHaveBeenCalledWith(expect.any(String), expect.arrayContaining([`http://127.0.0.1:${apiPort}`]), expect.any(Function));
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(`http://127.0.0.1:${apiPort}`));
   });
 
   it("handles EADDRINUSE gracefully when port is occupied by another application", async () => {

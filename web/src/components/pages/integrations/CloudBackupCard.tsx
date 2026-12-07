@@ -23,7 +23,7 @@ export function CloudBackupCard() {
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncStatus });
       toast.success(
-        result.conflicts.length > 0 ? 'Merge conflict — pick a version per file below' : 'Hub synced to GitHub'
+        result.conflicts.length > 0 ? 'Merge conflict: pick a version per file below' : 'Hub synced to GitHub'
       );
     },
     onError: (error) => {
@@ -36,7 +36,7 @@ export function CloudBackupCard() {
     mutationFn: () => syncApi.disconnect(),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncStatus });
-      toast.success('Disconnected — local files and history were kept');
+      toast.success('Disconnected. Local files and history were kept.');
     },
     onError: (error) => {
       toast.error(errorMessage(error, 'Unable to disconnect'));

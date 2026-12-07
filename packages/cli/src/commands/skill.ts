@@ -5,6 +5,7 @@ import {
   forkLibrarySkill,
   installLibrarySkill,
   migrateAgentsLibrarySkills,
+  unlinkLibrarySkill,
   updateLibrarySkills
 } from "@chain-hub/domain";
 import {
@@ -17,7 +18,7 @@ import {
 
 import { printJson } from "./print.js";
 
-/** `chain skill …` — install/update/check-updates/migrate-agents/fork. */
+/** `chain skill …` — install/update/check-updates/migrate-agents/fork/unlink. */
 export function registerSkillCommands(program: Command): void {
   const skillCommand = program.command("skill").description("Install and manage skills in the hub");
 
@@ -111,5 +112,15 @@ export function registerSkillCommands(program: Command): void {
       });
       const asset = await forkLibrarySkill(options.chainHome, input);
       printJson(asset);
+    });
+
+  skillCommand
+    .command("unlink")
+    .description("Detach a skill from its upstream source — keeps the copy, makes it editable")
+    .requiredOption("--name <name>", "Upstream skill name in the hub")
+    .action(async (commandOptions: { name: string }) => {
+      const options = program.opts<{ chainHome?: string }>();
+      const result = await unlinkLibrarySkill(options.chainHome, commandOptions.name);
+      printJson(result);
     });
 }

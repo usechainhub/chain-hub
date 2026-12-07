@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   Command as CommandIcon,
@@ -11,6 +12,8 @@ import {
 import { NavLink, useLocation } from 'react-router-dom';
 
 import { cn } from '../../lib/utils';
+import { hubSettingsApi } from '../../lib/api';
+import { queryKeys } from '../../lib/query-keys';
 import { ThemeToggle } from '../common/ThemeToggle';
 import { ChainHubLogo } from '../ui/ChainHubLogo';
 import { Button } from '../ui/button';
@@ -40,6 +43,13 @@ interface ShellProps {
 
 export function Shell({ children }: ShellProps) {
   const location = useLocation();
+
+  // Learnings is opt-in: hide the nav entry until the hub enables the module.
+  const hubSettings = useQuery({
+    queryKey: queryKeys.hubSettings,
+    queryFn: () => hubSettingsApi.get()
+  });
+  const learningsEnabled = hubSettings.data?.learningsEnabled ?? true;
 
   const { commandOpen, setCommandOpen, actionGroups, installedEditors, connectedCount, connectEditors } = useCommandPalette();
 
@@ -93,12 +103,14 @@ export function Shell({ children }: ShellProps) {
                     label="Catalog"
                     to="/catalog"
                   />
-                  <SidebarNavLink
-                    icon={Activity}
-                    isActive={location.pathname.startsWith('/learnings')}
-                    label="Learnings"
-                    to="/learnings"
-                  />
+                  {learningsEnabled ? (
+                    <SidebarNavLink
+                      icon={Activity}
+                      isActive={location.pathname.startsWith('/learnings')}
+                      label="Learnings"
+                      to="/learnings"
+                    />
+                  ) : null}
                   <SidebarNavLink
                     icon={Link2}
                     isActive={location.pathname.startsWith('/integrations')}

@@ -10,6 +10,11 @@ export type RequestGuardOptions = {
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** RFC 6761: every `*.localhost` name resolves to loopback — worktree dev URLs rely on it. */
+function isLoopbackHostname(hostname: string): boolean {
+  return LOOPBACK_HOSTNAMES.has(hostname) || hostname.endsWith(".localhost");
+}
+
 function parseHostname(host: string): string | null {
   try {
     return new URL(`http://${host}`).hostname;
@@ -18,10 +23,18 @@ function parseHostname(host: string): string | null {
   }
 }
 
+function isExtensionOrigin(origin: string): boolean {
+  return (
+    origin.startsWith("chrome-extension://") ||
+    origin.startsWith("moz-extension://") ||
+    origin.startsWith("safari-web-extension://")
+  );
+}
+
 function isLoopbackOrigin(origin: string): boolean {
   try {
     const url = new URL(origin);
-    return url.protocol === "http:" && LOOPBACK_HOSTNAMES.has(url.hostname);
+    return url.protocol === "http:" && isLoopbackHostname(url.hostname);
   } catch {
     return false;
   }
@@ -52,7 +65,7 @@ export function requestGuard(options: RequestGuardOptions = {}): MiddlewareHandl
     const host = new URL(context.req.url).host;
     const hostname = parseHostname(host);
 
-    if (!hostname || !LOOPBACK_HOSTNAMES.has(hostname)) {
+    if (!hostname || !isLoopbackHostname(hostname)) {
       return context.json({ error: "Forbidden host" }, 403);
     }
 
@@ -60,7 +73,12 @@ export function requestGuard(options: RequestGuardOptions = {}): MiddlewareHandl
       return next();
     }
 
-    if (context.req.header("sec-fetch-site") === "cross-site") {
+    const origin = context.req.header("origin");
+
+    if (
+      context.req.header("sec-fetch-site") === "cross-site" &&
+      !(origin && isExtensionOrigin(origin))
+    ) {
       return context.json({ error: "Cross-site requests are not allowed" }, 403);
     }
 
@@ -68,12 +86,12 @@ export function requestGuard(options: RequestGuardOptions = {}): MiddlewareHandl
       return next();
     }
 
-    const origin = context.req.header("origin");
     if (origin !== undefined) {
       const allowed =
         origin === `http://${host}` ||
         allowedOrigins.has(origin) ||
-        (options.allowLoopbackOrigins === true && isLoopbackOrigin(origin));
+        (options.allowLoopbackOrigins === true && isLoopbackOrigin(origin)) ||
+        isExtensionOrigin(origin);
 
       if (!allowed) {
         return context.json({ error: "Origin not allowed" }, 403);

@@ -23,7 +23,7 @@ import {
 
 import { runSecurityGate, type SkillInstallSecurity } from "./security-gate.js";
 import { getSecurityScan } from "./security-store.js";
-import { pathExists } from "./shared.js";
+import { isPathInsideHub, pathExists } from "./shared.js";
 import { copySkillTree, createSkillCopyFilter } from "./skill-copy.js";
 import { resolveGitSkillDir } from "./skill-git.js";
 import {
@@ -214,7 +214,10 @@ export async function installSkillFromSourceUnlessUnchanged(
     if (input.path) {
       sourceDir = path.resolve(input.path);
       sourceType = "path";
-      source = sourceDir;
+      // A path inside the hub folder is managed state, not an upstream source:
+      // record it as hub-owned so the installed copy stays editable and is
+      // never an `skill update` target (the "source" would be the copy itself).
+      source = isPathInsideHub(chainHome, sourceDir) ? `hub://${sourceDir}` : sourceDir;
       await assertSkillSource(sourceDir);
     } else if (input.repo) {
       const resolved = await resolveGitSkillDir(input.repo, input.subdir, input.name);
@@ -288,7 +291,11 @@ export async function installSkillFromSourceUnlessUnchanged(
       extraScanner: security?.extraScanner
     });
 
-    await copySkillTree(sourceDir, destination);
+    // Source and destination are the same folder on a hub-internal reinstall:
+    // copying onto itself is a no-op that only risks dropping filtered entries.
+    if (sourceDir !== destination) {
+      await copySkillTree(sourceDir, destination);
+    }
 
     const lockEntry = await recordSkillInstall(chainHome, name, (previous, now) => ({
       sourceType,

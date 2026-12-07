@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { AssetKind, AssetRecord, FilterKind } from '@/types';
 import { AssetCard } from './AssetCard';
+import { resolveKindMeta } from './asset-helpers';
 
 interface AssetListProps {
   kindSections: [string, AssetRecord[]][];
@@ -10,13 +11,26 @@ interface AssetListProps {
   selected: { kind: AssetKind; name: string } | null;
   onSelect: (asset: AssetRecord) => void;
   skillUpdates?: Map<string, boolean>;
+  onResetFilters?: () => void;
 }
 
-export function AssetList({ kindSections, filterKind, selected, onSelect, skillUpdates }: AssetListProps) {
+export function AssetList({
+  kindSections,
+  filterKind,
+  selected,
+  onSelect,
+  skillUpdates,
+  onResetFilters
+}: AssetListProps) {
   if (kindSections.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
-        No assets match the current search and filter.
+      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+        <p>No assets match the current search and filter.</p>
+        {onResetFilters ? (
+          <Button onClick={onResetFilters} size="sm" type="button" variant="outline">
+            Reset filters
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -27,7 +41,7 @@ export function AssetList({ kindSections, filterKind, selected, onSelect, skillU
         <div className="flex min-w-0 flex-wrap gap-2">
           {kindSections.map(([kind, items]) => (
             <Button
-              className="h-7 gap-1.5 px-2.5 capitalize"
+              className="h-7 gap-1.5 px-2.5"
               key={kind}
               onClick={() => {
                 document
@@ -38,7 +52,7 @@ export function AssetList({ kindSections, filterKind, selected, onSelect, skillU
               type="button"
               variant="secondary"
             >
-              {kind}
+              {resolveKindMeta(kind).plural}
               <span className="tabular-nums text-muted-foreground">{items.length}</span>
             </Button>
           ))}
@@ -47,7 +61,7 @@ export function AssetList({ kindSections, filterKind, selected, onSelect, skillU
       {kindSections.map(([kind, items]) => (
         <section className="grid min-w-0 gap-3" id={`library-kind-${kind}`} key={kind}>
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold capitalize text-foreground">{kind}</h3>
+            <h3 className="text-sm font-semibold text-foreground">{resolveKindMeta(kind).plural}</h3>
             <Badge variant="default">{items.length}</Badge>
           </div>
           <div

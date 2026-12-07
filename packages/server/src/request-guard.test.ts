@@ -105,6 +105,38 @@ describe("request guard", () => {
     expect((await dev.request("http://127.0.0.1:2342/api/library", init)).status).toBe(201);
   });
 
+  it("treats *.localhost dev origins and hosts as loopback", async () => {
+    const dev = createServer({ chainHome: hub, requestGuard: { allowLoopbackOrigins: true } });
+    // Worktree dev URLs like http://<slug>.localhost:<port> are still loopback (RFC 6761):
+    // the Vite proxy rewrites Host to 127.0.0.1, but the browser keeps its Origin.
+    const viaProxy = await dev.request("http://127.0.0.1:2342/api/library", {
+      method: "POST",
+      headers: { Origin: "http://feature.localhost:6320", "Content-Type": "application/json" },
+      body: createRule
+    });
+    expect(viaProxy.status).toBe(201);
+
+    const direct = await dev.request("http://feature.localhost:6320/api/overview");
+    expect(direct.status).toBe(200);
+  });
+
+  it("accepts requests from browser extension origins", async () => {
+    const app = createServer({ chainHome: hub });
+    const prefixes = ["chrome-extension://abcdef", "moz-extension://12345", "safari-web-extension://xyz"];
+    for (let i = 0; i < prefixes.length; i++) {
+      const response = await app.request("http://127.0.0.1:2342/api/library", {
+        method: "POST",
+        headers: {
+          Origin: prefixes[i],
+          "Content-Type": "application/json",
+          "Sec-Fetch-Site": "cross-site"
+        },
+        body: JSON.stringify({ kind: "rules", name: `guard-ext-${i}`, content: "# Guard test" })
+      });
+      expect(response.status).toBe(201);
+    }
+  });
+
   it("forbids framing the dashboard", async () => {
     const app = createServer({ chainHome: hub });
     const response = await app.request("http://127.0.0.1:2342/api/overview");

@@ -226,6 +226,38 @@
   }
 }
 
+/*
+ * Sidebar glide (tracking lives in ui/sidebar.tsx): one shared highlight
+ * that slides to the row under the pointer or keyboard focus. It sits
+ * below the row content via the sidebar's isolate stacking context; the
+ * script sizes it and copies the row's radius per target.
+ */
+.sidebar-glide {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  z-index: -1;
+  border-radius: var(--radius-xl);
+  background: var(--sidebar-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms;
+}
+
+.sidebar-glide[data-visible] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-glide {
+    transition:
+      translate 300ms ease,
+      inline-size 300ms ease,
+      block-size 300ms ease,
+      opacity 150ms;
+  }
+}
+
 /* prompt-kit Loader keyframes */
 @keyframes typing {
   0%,

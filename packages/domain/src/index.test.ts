@@ -14,6 +14,7 @@ import {
   createLibraryAsset,
   deleteLibraryAsset,
   discoverLibraryAssets,
+  foldHubLearnings,
   getDashboardOverview,
   getHubAgentsSkillsDrift,
   getHubLearningsTimeline,
@@ -26,8 +27,10 @@ import {
   initializeChainHub,
   installLibrarySkill,
   renameLibraryAsset,
+  resolveHubSkillLearnings,
   syncAgentsSkillsIntoHub,
   updateHubAiSettings,
+  updateHubSettings,
   updateLibraryAsset,
   validateChainHub,
   writeHubReflection
@@ -226,9 +229,24 @@ describe("library asset CRUD via domain", () => {
 });
 
 describe("learnings via domain", () => {
+  it("blocks capture, resolve and fold while the module is disabled", async () => {
+    const hub = await makeTmpHub();
+    await initializeChainHub(hub);
+
+    const disabled = /Learnings are disabled/;
+    await expect(captureHubEvent(hub, { type: "note", skill: "x", summary: "y" })).rejects.toThrow(disabled);
+    await expect(resolveHubSkillLearnings(hub, "x")).rejects.toThrow(disabled);
+    await expect(foldHubLearnings(hub, {})).rejects.toThrow(disabled);
+
+    await updateHubSettings(hub, { learningsEnabled: true });
+    const event = await captureHubEvent(hub, { type: "note", skill: "x", summary: "y" });
+    expect(event.skill).toBe("x");
+  });
+
   it("captures events and retrieves timeline", async () => {
     const hub = await makeTmpHub();
     await initializeChainHub(hub);
+    await updateHubSettings(hub, { learningsEnabled: true });
 
     await captureHubEvent(hub, { type: "success", skill: "domain-skill", summary: "Domain test passed" });
     await captureHubEvent(hub, { type: "note", skill: "domain-skill", summary: "A note" });
@@ -241,6 +259,7 @@ describe("learnings via domain", () => {
   it("builds a reflection report with correct skill grouping", async () => {
     const hub = await makeTmpHub();
     await initializeChainHub(hub);
+    await updateHubSettings(hub, { learningsEnabled: true });
 
     await captureHubEvent(hub, { type: "success", skill: "alpha", summary: "win" });
     await captureHubEvent(hub, { type: "failure", skill: "beta", summary: "loss" });
@@ -257,6 +276,7 @@ describe("learnings via domain", () => {
   it("writes reflection markdown to memory/reflections/", async () => {
     const hub = await makeTmpHub();
     await initializeChainHub(hub);
+    await updateHubSettings(hub, { learningsEnabled: true });
     await captureHubEvent(hub, { type: "note", skill: "any", summary: "test" });
 
     const result = await writeHubReflection(hub);
@@ -289,6 +309,7 @@ describe("auditHubAsset with learnings", () => {
   async function hubWithAnthropic(): Promise<string> {
     const hub = await makeTmpHub();
     await initializeChainHub(hub);
+    await updateHubSettings(hub, { learningsEnabled: true });
     await updateHubAiSettings(hub, { provider: "anthropic", anthropicApiKey: "sk-ant-test" });
     return hub;
   }
@@ -371,6 +392,48 @@ describe("library asset lifecycle via domain", () => {
     expect(converted.kind).toBe("prompts");
     expect((await getLibrary(hub, "prompts")).map((asset) => asset.name)).toContain("original-skill");
     expect((await getLibrary(hub, "skills")).map((asset) => asset.name)).not.toContain("original-skill");
+  });
+
+  it("moves the editor copy along with a successful rename", async () => {
+    const hub = await makeTmpHub();
+    await createLibraryAsset(hub, { kind: "rules", name: "first-rule", content: "# First\n\nText." });
+
+    await renameLibraryAsset(hub, "rules", "first-rule", { name: "renamed-rule" });
+
+    const rulesDir = path.join(tmpHome, ".claude", "rules");
+    expect(await fs.readdir(rulesDir)).toEqual(["renamed-rule.md"]);
+  });
+
+  it("keeps the editor copy when a rename conflicts", async () => {
+    const hub = await makeTmpHub();
+    await createLibraryAsset(hub, { kind: "rules", name: "first-rule", content: "# First\n\nText." });
+    await createLibraryAsset(hub, { kind: "rules", name: "second-rule", content: "# Second\n\nText." });
+
+    await expect(renameLibraryAsset(hub, "rules", "first-rule", { name: "second-rule" })).rejects.toThrow(/already exists/);
+
+    const editorFile = path.join(tmpHome, ".claude", "rules", "first-rule.md");
+    expect(await fs.readFile(editorFile, "utf8")).toContain("Text.");
+  });
+
+  it("keeps the editor copy when a conversion conflicts", async () => {
+    const hub = await makeTmpHub();
+    await createLibraryAsset(hub, { kind: "rules", name: "shared-name", content: "# Rule\n\nText." });
+    await createLibraryAsset(hub, { kind: "workflows", name: "shared-name", content: "# Workflow\n\nText." });
+
+    await expect(convertLibraryAssetKind(hub, "rules", "shared-name", { toKind: "workflows" })).rejects.toThrow(/already exists/);
+
+    const editorFile = path.join(tmpHome, ".claude", "rules", "shared-name.md");
+    expect(await fs.readFile(editorFile, "utf8")).toContain("Text.");
+  });
+
+  it("rewrites the shared SKILL.md when converting under the same name", async () => {
+    const hub = await makeTmpHub();
+    await createLibraryAsset(hub, { kind: "skills", name: "same-name", content: "# Same\n\nText." });
+
+    await convertLibraryAssetKind(hub, "skills", "same-name", { toKind: "prompts" });
+
+    const editorFile = path.join(tmpHome, ".claude", "skills", "same-name", "SKILL.md");
+    expect(await fs.readFile(editorFile, "utf8")).toContain("chain_hub_source: prompts/same-name");
   });
 
   it("reports integration status and discovery for a fresh home", async () => {

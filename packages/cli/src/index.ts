@@ -14,6 +14,7 @@ import { registerLearningsCommands } from "./commands/learnings.js";
 import { registerSecurityCommands } from "./commands/security.js";
 import { registerSkillCommands } from "./commands/skill.js";
 import { registerSyncCommands } from "./commands/sync.js";
+import { registerUninstallCommand } from "./commands/uninstall.js";
 
 // Resolves to packages/cli/package.json from both src/ and the published dist/.
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
@@ -35,11 +36,12 @@ export function createProgram(): Command {
   registerSecurityCommands(program);
   registerSyncCommands(program);
   registerLearningsCommands(program);
+  registerUninstallCommand(program);
 
   program
     .command("hub")
     .description("Start the local Chain Hub dashboard")
-    .option("--port <port>", "Port for the local dashboard", "2342")
+    .option("--port <port>", "Port for the local dashboard (default 2342, shifted in worktrees)")
     .option("--no-open", "Do not automatically open the browser")
     .action(async (commandOptions: { port: string; open: boolean }) => {
       const options = program.opts<{ chainHome?: string }>();

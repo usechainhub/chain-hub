@@ -116,8 +116,8 @@ describe("zedAdapter.status", () => {
   it("reports rules as supported, everything else as unsupported", async () => {
     const homeDir = await makeTmpHome();
     const result = await zedAdapter.status(homeDir);
-    expect(result.supportedKinds).toEqual(["rules"]);
-    expect(result.unsupportedKinds).toEqual(["skills", "agents", "workflows", "prompts", "mcp", "hooks"]);
+    expect(result.supportedKinds).toEqual(["rules", "mcp"]);
+    expect(result.unsupportedKinds).toEqual(["skills", "agents", "workflows", "prompts", "hooks"]);
   });
 });
 
@@ -126,5 +126,46 @@ describe("zedConfigDir", () => {
     expect(zedConfigDir("/home/me", "darwin")).toBe(path.join("/home/me", ".config", "zed"));
     expect(zedConfigDir("C:/Users/me", "win32")).toBe(path.join("C:/Users/me", "AppData", "Roaming", "Zed"));
     expect(zedConfigDir("/home/me", "linux")).toBe(path.join("/home/me", ".config", "zed"));
+  });
+});
+
+describe("zedAdapter mcp", () => {
+  const mcpAsset = (name: string): AssetDetail => ({
+    id: `mcp:${name}`,
+    kind: "mcp",
+    name,
+    relativePath: `mcp/${name}.md`,
+    updatedAt: new Date().toISOString(),
+    content: `---\nname: ${name}\nurl: "https://${name}.example.com/mcp"\nheaders: { Authorization: "Bearer tok" }\ntype: http\n---\n\nx.`
+  });
+
+  it("merges marked entries into context_servers in settings.json, keeping JSONC comments", async () => {
+    const homeDir = await makeTmpHome();
+    const settingsFile = path.join(zedConfigDir(homeDir), "settings.json");
+    await fs.mkdir(path.dirname(settingsFile), { recursive: true });
+    await fs.writeFile(settingsFile, `// Zed settings\n{\n  "theme": "dark",\n}\n`, "utf8");
+
+    await zedAdapter.writeAsset("/chain-home", homeDir, mcpAsset("demo"));
+
+    const raw = await fs.readFile(settingsFile, "utf8");
+    expect(raw.startsWith("// Zed settings\n")).toBe(true);
+    const config = JSON.parse(raw.replace(/^\/\/.*$/gm, "").replace(/,\s*([}\]])/g, "$1"));
+    expect(config.theme).toBe("dark");
+    expect(config.context_servers.demo._chain_hub_source).toBe("mcp/demo");
+    expect(config.context_servers.demo.url).toBe("https://demo.example.com/mcp");
+  });
+
+  it("resync drops stale managed context_servers entries and reports connected via mcp", async () => {
+    const homeDir = await makeTmpHome();
+    const settingsFile = path.join(zedConfigDir(homeDir), "settings.json");
+    await fs.mkdir(path.dirname(settingsFile), { recursive: true });
+    await fs.writeFile(settingsFile, JSON.stringify({ context_servers: { stale: { _chain_hub_source: "mcp/stale" } } }), "utf8");
+
+    await zedAdapter.resync("/chain-home", homeDir, [mcpAsset("demo")]);
+
+    const config = JSON.parse(await fs.readFile(settingsFile, "utf8"));
+    expect(config.context_servers.stale).toBeUndefined();
+    expect(config.context_servers.demo._chain_hub_source).toBe("mcp/demo");
+    expect((await zedAdapter.status(homeDir)).connected).toBe(true);
   });
 });

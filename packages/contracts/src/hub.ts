@@ -31,7 +31,8 @@ export const hubIssueKindSchema = z.enum([
   "skill-update",
   "compat",
   "sync",
-  "security"
+  "security",
+  "editor-sync"
 ]);
 
 /** Remediation offered on an issue; the client maps each to a concrete control. */
@@ -44,7 +45,8 @@ export const hubIssueActionSchema = z.enum([
   "import-agents",
   "open-setup",
   "open-integrations",
-  "remove-scan"
+  "remove-scan",
+  "retry-editor-sync"
 ]);
 
 export const hubIssueSchema = z.object({
@@ -61,6 +63,32 @@ export const hubIssueSchema = z.object({
 
 export const hubIssuesResultSchema = z.object({
   issues: z.array(hubIssueSchema)
+});
+
+/** One unfinished editor projection; persisted per machine in `system/editor-sync.json`. */
+export const editorSyncRecordSchema = z.object({
+  /** `pending`: an interrupted operation. `failed`: one editor could not be updated. */
+  state: z.enum(["pending", "failed"]),
+  /** Without kind and name the record covers a whole editor (failed setup) or a bulk change (interrupted install). */
+  kind: z.enum(assetKinds).optional(),
+  name: z.string().min(1).optional(),
+  /** Set on bulk pending records only. */
+  operationId: z.string().optional(),
+  /** Set for `failed` only. */
+  editorId: z.string().optional(),
+  editorLabel: z.string().optional(),
+  error: z.string().optional(),
+  at: z.string()
+});
+
+export const editorSyncFileSchema = z.object({
+  version: z.literal(1),
+  records: z.record(z.string(), editorSyncRecordSchema)
+});
+
+export const retryEditorSyncResultSchema = z.object({
+  /** Unfinished projections left after the retry. */
+  remaining: z.number().int().nonnegative()
 });
 
 export const integrationModeSchema = z.enum(["managed", "symlink", "missing", "conflict"]);
@@ -129,6 +157,9 @@ export type HubIssueAction = z.infer<typeof hubIssueActionSchema>;
 export type HubIssueKind = z.infer<typeof hubIssueKindSchema>;
 export type HubIssuesResult = z.infer<typeof hubIssuesResultSchema>;
 export type Integration = z.infer<typeof integrationSchema>;
+export type EditorSyncRecord = z.infer<typeof editorSyncRecordSchema>;
+export type EditorSyncFile = z.infer<typeof editorSyncFileSchema>;
+export type RetryEditorSyncResult = z.infer<typeof retryEditorSyncResultSchema>;
 export type IntegrationMode = z.infer<typeof integrationModeSchema>;
 export type ValidationCheck = z.infer<typeof validationCheckSchema>;
 export type ValidationResult = z.infer<typeof validationSchema>;

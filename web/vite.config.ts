@@ -6,6 +6,12 @@ import tailwindcss from "@tailwindcss/vite";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Worktree ports: dev-one injects SILVFOX_PORT_OFFSET into dev children; keep
+// this config self-contained so it also resolves before contracts is built.
+const portOffset = Number(process.env.SILVFOX_PORT_OFFSET ?? 0) || 0;
+const apiPort = Number(process.env.CHAIN_HUB_PORT ?? 0) || 2342 + portOffset;
+const webPort = Number(process.env.CHAIN_HUB_WEB_PORT ?? 0) || 4320 + portOffset;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
@@ -16,11 +22,11 @@ export default defineConfig({
   },
   server: {
     host: "127.0.0.1",
-    port: 4320,
+    port: webPort,
     strictPort: true,
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:2342",
+        target: `http://127.0.0.1:${apiPort}`,
         changeOrigin: true
       }
     }

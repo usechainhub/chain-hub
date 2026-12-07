@@ -91,7 +91,9 @@ export function AnalysisReviewRow({
             <Badge variant={item.type === 'kind-mismatch' ? 'accent' : item.type === 'check-failed' ? 'destructive' : 'default'}>
               {TYPE_LABEL[item.type]}
             </Badge>
-            {item.status === 'done' ? <Badge variant="success">Done</Badge> : null}
+            {item.status === 'done' ? (
+              <Badge variant="success">{item.autoApplied ? 'Auto-fixed' : 'Done'}</Badge>
+            ) : null}
             {item.status === 'dismissed' ? <Badge variant="default">Dismissed</Badge> : null}
             {item.type === 'audit-findings' && item.findings ? (
               <Badge variant="default">{item.findings.length} findings</Badge>

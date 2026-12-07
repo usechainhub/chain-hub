@@ -1,11 +1,19 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-import { assetKinds, type AssetDetail, type AssetKind, type Integration } from "@chain-hub/contracts";
+import { assetKinds, type AssetDetail, type Integration } from "@chain-hub/contracts";
 
-import { rebuildAgentsMdFile, RULES_SECTION_START } from "./agents-md.js";
+import { rebuildAgentsMdFile, removeRulesSection, RULES_SECTION_START } from "./agents-md.js";
 import { hasHeaderMarker } from "./marker.js";
+import {
+  discoverZedContextServers,
+  hasZedManagedServers,
+  removeZedContextServer,
+  syncZedContextServers,
+  writeZedContextServer
+} from "./mcp-zed.js";
 import { pathExists } from "./files.js";
+import { handlerMethods, supportedKindsOf, type KindHandlers } from "./kind-handlers.js";
 import type { DiscoveredCandidate, EditorAdapter } from "./types.js";
 
 // Zed discovery paths (user-level): notes/docs/editor-adapters-research.md#zed
@@ -16,7 +24,7 @@ import type { DiscoveredCandidate, EditorAdapter } from "./types.js";
 // (first match of .rules/AGENTS.md/etc.), so all Chain Hub rule assets get
 // concatenated into one marked section of <Zed config>/AGENTS.md (see zedConfigDir). Anything the
 // user wrote outside that section is left alone.
-const SUPPORTED_KINDS: AssetKind[] = ["rules"];
+// MCP servers merge into `context_servers` in <Zed config>/settings.json — see mcp-zed.ts.
 
 /**
  * Zed's config folder: %APPDATA%\Zed on Windows, ~/.config/zed on macOS and Linux.
@@ -32,35 +40,55 @@ function rulesFilePath(homeDir: string): string {
   return path.join(zedConfigDir(homeDir), "AGENTS.md");
 }
 
+function settingsPath(homeDir: string): string {
+  return path.join(zedConfigDir(homeDir), "settings.json");
+}
 
-
-
-async function writeAsset(_chainHome: string, homeDir: string, asset: AssetDetail, _options?: { force?: boolean }): Promise<void> {
-  // Rules are a merge kind — syncAssetToEditors routes these through resync()
-  // with the full rule list instead of calling writeAsset directly. This branch
-  // only exists so a single rules asset write can't silently drop the file.
-  if (asset.kind === "rules") {
-    await rebuildAgentsMdFile(rulesFilePath(homeDir), [asset]);
+const HANDLERS: KindHandlers = {
+  rules: {
+    // Merge kind: syncAssetToEditors routes rules through resync() with the full
+    // list. This only exists so a single rules write can't silently drop the file.
+    async write({ homeDir }, asset) {
+      await rebuildAgentsMdFile(rulesFilePath(homeDir), [asset]);
+    },
+    // Nothing 1:1 to remove — the next resync rebuilds the file.
+    async remove() {}
+  },
+  mcp: {
+    async write({ homeDir }, asset) {
+      await writeZedContextServer(settingsPath(homeDir), asset);
+    },
+    async remove(homeDir, name) {
+      await removeZedContextServer(settingsPath(homeDir), name);
+    }
   }
-}
-
-async function removeAsset(_chainHome: string, _homeDir: string, _kind: AssetKind, _name: string): Promise<void> {
-  // Nothing 1:1 to remove — rules rebuild on the next resync; skills belong to agent-skills.
-}
+};
+const SUPPORTED_KINDS = supportedKindsOf(HANDLERS);
+const { writeAsset, removeAsset } = handlerMethods(HANDLERS);
 
 async function resync(_chainHome: string, homeDir: string, assets: AssetDetail[]): Promise<void> {
   await rebuildAgentsMdFile(rulesFilePath(homeDir), assets.filter((asset) => asset.kind === "rules"));
+  await syncZedContextServers(settingsPath(homeDir), assets.filter((asset) => asset.kind === "mcp"));
+}
+
+async function teardown(_chainHome: string, homeDir: string): Promise<void> {
+  // resync([]) leaves a "No rules yet." stub in a fully-generated AGENTS.md —
+  // uninstall deletes the file entirely when no user content remains.
+  await removeRulesSection(rulesFilePath(homeDir));
 }
 
 async function status(homeDir: string): Promise<Omit<Integration, "installed">> {
   const rulesFile = rulesFilePath(homeDir);
   const rulesContent = (await pathExists(rulesFile)) ? await fs.readFile(rulesFile, "utf8") : "";
-  const connected = rulesContent.includes(RULES_SECTION_START) || hasHeaderMarker(rulesContent);
+  const connected =
+    rulesContent.includes(RULES_SECTION_START) ||
+    hasHeaderMarker(rulesContent) ||
+    (await hasZedManagedServers(settingsPath(homeDir)));
 
   return {
     id: "zed",
     label: "Zed",
-    targetPaths: [rulesFile],
+    targetPaths: [rulesFile, settingsPath(homeDir)],
     connected,
     mode: connected ? "managed" : "missing",
     supportedKinds: SUPPORTED_KINDS,
@@ -68,11 +96,11 @@ async function status(homeDir: string): Promise<Omit<Integration, "installed">> 
   };
 }
 
-// Nothing discoverable: skills under ~/.agents/skills belong to the agent-skills
-// adapter, and there's no reliable way to split a foreign, hand-written AGENTS.md
-// back into discrete named rule assets.
-async function discover(_homeDir: string): Promise<DiscoveredCandidate[]> {
-  return [];
+// Skills under ~/.agents/skills belong to the agent-skills adapter, and there's
+// no reliable way to split a foreign, hand-written AGENTS.md back into discrete
+// named rule assets. MCP servers are discoverable: they map 1:1 onto assets.
+async function discover(homeDir: string): Promise<DiscoveredCandidate[]> {
+  return discoverZedContextServers(settingsPath(homeDir));
 }
 
 export const zedAdapter: EditorAdapter = {
@@ -84,5 +112,6 @@ export const zedAdapter: EditorAdapter = {
   writeAsset,
   removeAsset,
   resync,
-  discover
+  discover,
+  teardown
 };

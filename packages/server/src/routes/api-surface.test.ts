@@ -29,6 +29,14 @@ async function send(method: string, url: string, body?: unknown) {
   return { status: res.status, data: (await res.json()) as Record<string, unknown> };
 }
 
+describe("integration routes", () => {
+  it("retry-sync reports nothing left when every editor is up to date", async () => {
+    const { status, data } = await send("POST", "/api/integrations/retry-sync");
+    expect(status).toBe(200);
+    expect(data).toEqual({ remaining: 0 });
+  });
+});
+
 describe("security routes", () => {
   it("rescan accepts an empty payload and returns a result", async () => {
     const { status, data } = await send("POST", "/api/security/rescan");
@@ -93,6 +101,19 @@ describe("hub and learnings routes", () => {
     const { status, data } = await send("GET", "/api/validate");
     expect(status).toBe(200);
     expect(data).toHaveProperty("ok");
+  });
+
+  it("hub settings round-trips the learnings switch", async () => {
+    const initial = await send("GET", "/api/settings/hub");
+    expect(initial.status).toBe(200);
+    expect(initial.data).toMatchObject({ learningsEnabled: false });
+
+    const updated = await send("PUT", "/api/settings/hub", { learningsEnabled: true });
+    expect(updated.status).toBe(200);
+    expect(updated.data).toMatchObject({ learningsEnabled: true });
+
+    const again = await send("GET", "/api/settings/hub");
+    expect(again.data).toMatchObject({ learningsEnabled: true });
   });
 
   it("learnings timeline returns a result", async () => {

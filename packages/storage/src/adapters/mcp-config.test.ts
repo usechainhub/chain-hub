@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AssetDetail } from "@chain-hub/contracts";
 
-import { removeMcpServer, syncMcpServers, writeMcpServer } from "./mcp-config.js";
+import { discoverMcpServers, removeMcpServer, syncMcpServers, writeMcpServer } from "./mcp-config.js";
 
 async function makeTmp(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-mcp-test-"));
@@ -77,5 +77,40 @@ describe("syncMcpServers", () => {
 
     await syncMcpServers(file, [mcpAsset("github")]);
     expect(await fs.readFile(file, "utf8")).toBe("not json{");
+  });
+
+  it("mirrors url into serverUrl for Windsurf/Devin-lineage editors", async () => {
+    const file = path.join(await makeTmp(), "mcp_config.json");
+    const asset = mcpAsset("remote");
+    asset.content = `---\nurl: "https://remote.example.com/mcp"\nheaders: { x-api-key: "k" }\ntype: http\n---\n\nx.`;
+
+    await syncMcpServers(file, [asset], { serverUrlAlias: true });
+
+    const config = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(config.mcpServers.remote.url).toBe("https://remote.example.com/mcp");
+    expect(config.mcpServers.remote.serverUrl).toBe("https://remote.example.com/mcp");
+  });
+});
+
+describe("discoverMcpServers", () => {
+  it("returns foreign entries as mcp candidates, skipping managed ones", async () => {
+    const file = path.join(await makeTmp(), "mcp.json");
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        mcpServers: {
+          foreign: { command: "npx", args: ["-y", "pkg"] },
+          managed: { _chain_hub_source: "mcp/managed", command: "x" }
+        }
+      }),
+      "utf8"
+    );
+
+    const candidates = await discoverMcpServers(file);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].kind).toBe("mcp");
+    expect(candidates[0].name).toBe("foreign");
+    expect(candidates[0].content).toContain("command: npx");
+    expect(candidates[0].content).not.toContain("_chain_hub_source");
   });
 });

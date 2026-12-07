@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ensureExplicitDescription, listAssetCompatIssues } from '@chain-hub/contracts';
@@ -42,6 +43,8 @@ interface AssetDetailPanelProps {
   editorContent: string;
   onEditorChange: (value: string) => void;
   onBack: () => void;
+  /** True when this panel was deep-linked from Learnings, so it offers a way back. */
+  fromLearnings?: boolean;
   onSave: () => void;
   isSaving: boolean;
   onRename: (nextName: string) => void;
@@ -93,6 +96,7 @@ export function AssetDetailPanel({
   editorContent,
   onEditorChange,
   onBack,
+  fromLearnings,
   onSave,
   isSaving,
   onRename,
@@ -272,20 +276,59 @@ export function AssetDetailPanel({
     kindAssessment !== null &&
     !kindAssessment.matchesCurrent;
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onBack]);
+
   return (
     <Card
       className={cn(
         'fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden rounded-none border-0 bg-card',
+        'animate-[fade-up_200ms_ease-out_both]',
         'xl:static xl:z-auto xl:rounded-xl xl:border xl:border-border xl:bg-card'
       )}
     >
       <CardHeader>
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <Button className="xl:hidden" onClick={onBack} size="icon-sm" variant="ghost">
+          <Button
+            className="-ml-1.5 shrink-0 gap-1 px-2 text-muted-foreground hover:text-foreground"
+            onClick={onBack}
+            size="sm"
+            title="Back to the full asset list (Esc)"
+            type="button"
+            variant="ghost"
+          >
             <ArrowLeft className="size-4" />
-            <span className="sr-only">Back to index</span>
+            <span className="hidden xl:inline">Back to assets</span>
+            <span className="sr-only xl:hidden">Back to assets</span>
           </Button>
           <div className="grid min-w-0 flex-1 gap-1">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
+              <button
+                className="shrink-0 rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={onBack}
+                type="button"
+              >
+                Assets
+              </button>
+              <span aria-hidden className="shrink-0">/</span>
+              <Link
+                className="shrink-0 rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                to={`/library?kind=${selected.kind}`}
+              >
+                {KIND_META[selected.kind]?.plural ?? selected.kind}
+              </Link>
+              <span aria-hidden className="shrink-0">/</span>
+              <span className="truncate text-foreground/80" title={selected.name}>
+                {selected.name}
+              </span>
+            </nav>
             <AssetRenameTitle
               canRename={canRename}
               isRenaming={isRenaming}
@@ -308,9 +351,30 @@ export function AssetDetailPanel({
               {isRenaming ? ' · Renaming…' : null}
             </p>
             {author ? <p className="text-xs text-muted-foreground">Author · {author}</p> : null}
+            {fromLearnings ? (
+              <Link
+                className="flex w-fit items-center gap-1 text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                to="/learnings"
+              >
+                <ArrowLeft aria-hidden className="size-3" />
+                Back to Learnings
+              </Link>
+            ) : null}
           </div>
         </div>
-        <Badge variant="accent">{selected.kind}</Badge>
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge variant="accent">{selected.kind}</Badge>
+          <Button
+            className="hidden xl:inline-flex"
+            onClick={onBack}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <X className="size-4" />
+            <span className="sr-only">Close details panel</span>
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="grid flex-1 grid-rows-[minmax(0,auto)_1fr_auto] gap-4 overflow-hidden">
         <AssetInfoStack

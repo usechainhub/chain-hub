@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { formatDate } from '@/lib/format-time';
 import { isUpstreamOwnedSkill } from '@/lib/skill-ownership';
 import { cn } from '@/lib/utils';
 import type { AssetRecord } from '@/types';
@@ -56,23 +57,25 @@ export function AssetCard({ asset, selected, compact = false, onSelect, updateAv
               </Badge>
             ) : null}
           </div>
-          <p className="truncate text-xs text-muted-foreground" title={asset.relativePath}>
-            {asset.relativePath}
-          </p>
-          {asset.author ? (
-            <p className="truncate text-xs text-muted-foreground" title={asset.author}>
-              Author · {asset.author}
-            </p>
-          ) : null}
-          {sourceLabel ? (
-            <p className="truncate text-xs text-muted-foreground" title={sourceLabel}>
-              Source · {sourceLabel}
-            </p>
-          ) : null}
           {compact ? null : (
-            <p className="text-xs text-muted-foreground">
-              Updated {new Date(asset.updatedAt).toLocaleDateString()}
-            </p>
+            <>
+              <p className="truncate text-xs text-muted-foreground" title={asset.relativePath}>
+                {asset.relativePath}
+              </p>
+              {asset.author ? (
+                <p className="truncate text-xs text-muted-foreground" title={asset.author}>
+                  Author · {asset.author}
+                </p>
+              ) : null}
+              {sourceLabel ? (
+                <p className="truncate text-xs text-muted-foreground" title={sourceLabel}>
+                  Source · {sourceLabel}
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                Updated {formatDate(asset.updatedAt)}
+              </p>
+            </>
           )}
         </div>
         {compact ? (
@@ -80,7 +83,7 @@ export function AssetCard({ asset, selected, compact = false, onSelect, updateAv
             className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground"
             dateTime={asset.updatedAt}
           >
-            {new Date(asset.updatedAt).toLocaleDateString()}
+            {formatDate(asset.updatedAt)}
           </time>
         ) : null}
       </div>

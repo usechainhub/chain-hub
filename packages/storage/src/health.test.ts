@@ -231,6 +231,7 @@ function makeInputs(overrides: Partial<HealthInputs> = {}): HealthInputs {
     drift: { lockPath: null, missingNames: [], missingCount: 0 },
     lock: { version: 1, skills: {} },
     scans: { version: 1, scans: {} },
+    editorSync: [],
     sync: null,
     integrations: [],
     ai: makeAiSettings(),

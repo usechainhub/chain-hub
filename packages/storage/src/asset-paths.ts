@@ -22,6 +22,8 @@ export const CORE_DIRS = [...assetKinds, "memory", "system", "logs"] as const;
 
 export type AppMeta = {
   initializedAt: string | null;
+  /** Absent means enabled: hubs created before the toggle keep their behavior. */
+  learningsEnabled?: boolean;
 };
 
 export const DEFAULT_CHAIN_HOME = path.join(os.homedir(), ".chain-hub");

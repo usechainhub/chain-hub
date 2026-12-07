@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { EmptyState } from '@/components/common/EmptyState';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
+import { Button } from '@/components/ui/button';
 import { setupApi, integrationsApi, validateApi } from '@/lib/api';
 import { SetupStepItem } from './SetupStepItem';
 export function SetupPage() {
@@ -64,16 +65,26 @@ export function SetupPage() {
   }
 
   if (guide.isError || !guide.data) {
-    return <EmptyState description="The setup guide is temporarily unavailable." title="Unable to load setup guide" />;
+    return (
+      <EmptyState
+        action={
+          <Button onClick={() => void guide.refetch()} size="sm" variant="secondary">
+            Retry
+          </Button>
+        }
+        description="The setup guide is temporarily unavailable."
+        title="Unable to load setup guide"
+      />
+    );
   }
 
   return (
     <section className="mx-auto grid w-full max-w-3xl gap-8">
       <header className="grid gap-3">
         <div className="grid gap-2">
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
             Get your hub ready
-          </h2>
+          </h1>
           <p className="max-w-2xl text-sm leading-5 text-muted-foreground">
             Four steps to get every editor reading from one source of truth, so a skill or rule you
             write once shows up everywhere, not just where you wrote it.

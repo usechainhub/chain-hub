@@ -21,7 +21,11 @@ export const analysisItemSchema = z.object({
   summary: z.string().optional(),
   findings: z.array(auditAssetFindingSchema).optional(),
   compatIssues: z.array(assetCompatIssueSchema).optional(),
-  error: z.string().optional()
+  error: z.string().optional(),
+  /** Consecutive runs where this check-failed item errored; transient failures stay hidden until the threshold. */
+  failureCount: z.number().int().positive().optional(),
+  /** True when the run applied the deterministic fix itself instead of asking for review. */
+  autoApplied: z.boolean().optional()
 });
 
 export const analysisReportSchema = z.object({

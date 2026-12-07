@@ -1,4 +1,5 @@
 import os from "node:os";
+import path from "node:path";
 import { promises as fs } from "node:fs";
 
 /**
@@ -41,6 +42,36 @@ export async function writeFileAtomic(filePath: string, content: string, mode = 
   } finally {
     await fs.rm(tempPath, { force: true });
   }
+}
+
+/**
+ * True when `target` is the hub folder itself or lives underneath it. Hub-internal
+ * paths are managed state, not upstream sources — installs pointing at them get
+ * `hub://` provenance so the copy is treated as hub-owned/editable.
+ */
+export function isPathInsideHub(chainHome: string, target: string): boolean {
+  const home = path.resolve(chainHome);
+  const resolved = path.resolve(target);
+  return resolved === home || resolved.startsWith(home + path.sep);
+}
+
+const HUB_MARKER_DIRS = ["skills", "agents", "workflows", "rules", "prompts", "system", "memory", "logs"];
+
+/**
+ * True when `dir` looks like a chain home (system/meta.json or any standard
+ * subdir). Guards destructive or initializing code paths — e.g. `uninstall` —
+ * so a stray `--chain-home` can't wipe or seed an unrelated folder.
+ */
+export async function looksLikeHubDir(dir: string): Promise<boolean> {
+  if (await pathExists(path.join(dir, "system", "meta.json"))) {
+    return true;
+  }
+  for (const marker of HUB_MARKER_DIRS) {
+    if (await pathExists(path.join(dir, marker))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function pathExists(target: string): Promise<boolean> {

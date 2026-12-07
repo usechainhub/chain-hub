@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readAnalysisReport, writeAnalysisReport } from "./analysis.js";
 import { installAssetFromSource } from "./asset-install.js";
 import { installCatalogEntry, refreshCatalogIndexes } from "./catalog.js";
-import { CORRUPT_ASSETS_LOCK_PREFIX, CORRUPT_LEGACY_LOCK_PREFIX, readInstallLock } from "./install-lock.js";
+import { initializeHub } from "./hub-init.js";
+import {
+  CORRUPT_ASSETS_LOCK_PREFIX,
+  CORRUPT_LEGACY_LOCK_PREFIX,
+  mutateInstallLock,
+  readInstallLock
+} from "./install-lock.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -77,6 +83,17 @@ describe("installAssetFromSource", () => {
       installAssetFromSource(hub, { kind: "agents", repo: path.join(source, "does-not-exist"), name: "code-reviewer" })
     ).rejects.toThrow(/Failed to clone/);
   });
+
+  it("marks a path install from inside the hub folder as hub-owned", async () => {
+    const drafts = path.join(hub, "drafts");
+    await fs.mkdir(drafts, { recursive: true });
+    await fs.writeFile(path.join(drafts, "note.md"), "---\ndescription: Local note.\n---\n\nNote.\n");
+
+    const { lockEntry } = await installAssetFromSource(hub, { kind: "rules", path: drafts, name: "note" });
+
+    expect(lockEntry.sourceType).toBe("path");
+    expect(lockEntry.source).toBe(`hub://${drafts}`);
+  });
 });
 
 describe("catalog installs of single-file assets", () => {
@@ -136,6 +153,44 @@ describe("install lock recovery", () => {
     expect((await readInstallLock(hub)).entries).toEqual({});
     const files = await fs.readdir(path.join(hub, "system"));
     expect(files.some((file) => file.startsWith(CORRUPT_LEGACY_LOCK_PREFIX))).toBe(true);
+  });
+});
+
+describe("hub-internal lock migration", () => {
+  it("unlinks path entries whose recorded source lives inside the hub", async () => {
+    await initializeHub(hub);
+    const stamp = "2026-01-01T00:00:00.000Z";
+    await mutateInstallLock(hub, (lock) => {
+      lock.entries["skills/self-skill"] = {
+        sourceType: "path",
+        source: path.join(hub, "skills", "self-skill"),
+        subdir: null,
+        installedAt: stamp,
+        updatedAt: stamp
+      };
+      lock.entries["skills/real-upstream"] = {
+        sourceType: "path",
+        source: path.join(source, "real-upstream"),
+        subdir: null,
+        installedAt: stamp,
+        updatedAt: stamp
+      };
+      lock.entries["skills/uploaded"] = {
+        sourceType: "path",
+        source: "upload://uploaded",
+        subdir: null,
+        installedAt: stamp,
+        updatedAt: stamp
+      };
+    });
+
+    await initializeHub(hub);
+
+    const lock = await readInstallLock(hub);
+    expect(lock.entries["skills/self-skill"]?.unlinkedReason).toBe("hub-internal");
+    expect(lock.entries["skills/self-skill"]?.unlinkedAt).toBeTruthy();
+    expect(lock.entries["skills/real-upstream"]?.unlinkedAt ?? null).toBeNull();
+    expect(lock.entries["skills/uploaded"]?.unlinkedAt ?? null).toBeNull();
   });
 });
 

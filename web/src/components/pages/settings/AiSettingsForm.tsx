@@ -71,8 +71,10 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsPublic }) {
     >
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-medium text-foreground">AI for prompts</h3>
-          <Badge variant="accent">{provider}</Badge>
+          <h3 className="text-sm font-medium text-foreground">AI providers</h3>
+          <Badge variant="accent">
+            {PROVIDER_OPTIONS.find((option) => option.provider === provider)?.label ?? provider}
+          </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
           Pick an active provider and configure a model for each LLM. Keys stay on this machine
@@ -150,7 +152,7 @@ export function AiSettingsForm({ settings }: { settings: AiSettingsPublic }) {
 
       <div className="flex flex-wrap gap-2 pt-2">
         <Button loading={save.isPending} type="submit">
-          {save.isPending ? 'Saving…' : 'Save settings'}
+          {save.isPending ? 'Saving…' : 'Save AI settings'}
         </Button>
       </div>
     </form>

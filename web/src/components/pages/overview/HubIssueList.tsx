@@ -16,6 +16,8 @@ export type RemoveScanMutation = ReturnType<
   typeof useMutation<{ ok: true }, Error, { kind: string; name: string }>
 >;
 
+export type RetryEditorSyncMutation = ReturnType<typeof useMutation<{ remaining: number }, Error, void>>;
+
 interface IssueActionsProps {
   issue: HubIssue;
   retryCheck: NameMutation;
@@ -23,6 +25,7 @@ interface IssueActionsProps {
   unlinkSkill: UnlinkMutation;
   importAgentsSkills: ImportMutation;
   removeScan: RemoveScanMutation;
+  retryEditorSync: RetryEditorSyncMutation;
   onRelink: (name: string) => void;
 }
 
@@ -34,6 +37,7 @@ function IssueAction({
   unlinkSkill,
   importAgentsSkills,
   removeScan,
+  retryEditorSync,
   onRelink
 }: IssueActionsProps & { action: HubIssueAction }) {
   const name = issue.assetName ?? '';
@@ -42,7 +46,11 @@ function IssueAction({
       return issue.assetKind && issue.assetName ? (
         <Button
           key={action}
-          loading={removeScan.isPending}
+          loading={
+            removeScan.isPending &&
+            removeScan.variables?.kind === issue.assetKind &&
+            removeScan.variables?.name === issue.assetName
+          }
           onClick={() => removeScan.mutate({ kind: issue.assetKind!, name: issue.assetName! })}
           size="sm"
           type="button"
@@ -51,6 +59,19 @@ function IssueAction({
           Remove record
         </Button>
       ) : null;
+    case 'retry-editor-sync':
+      return (
+        <Button
+          key={action}
+          loading={retryEditorSync.isPending}
+          onClick={() => retryEditorSync.mutate()}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Retry editor update
+        </Button>
+      );
     case 'retry-check':
       return (
         <Button
@@ -157,10 +178,10 @@ export function HubIssueList({
         <h3 className="text-sm font-semibold tracking-tight text-foreground">{title}</h3>
         <Badge variant="warning">{issues.length}</Badge>
       </div>
-      <ul className="grid items-start gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-        {issues.map((issue) => (
-          <li className="h-full rounded-lg bg-muted/40 px-3 py-3" key={issue.id}>
-            <div className="flex min-w-0 items-start gap-3">
+      {issues.length > 9 ? (
+        <ul className="divide-y divide-border px-4">
+          {issues.map((issue) => (
+            <li className="flex items-start gap-3 py-2.5" key={issue.id}>
               {issue.severity === 'error' ? (
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
               ) : (
@@ -169,20 +190,49 @@ export function HubIssueList({
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-foreground">{issue.title}</p>
                 {issue.detail ? (
-                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{issue.detail}</p>
-                ) : null}
-                {issue.actions.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {issue.actions.map((action) => (
-                      <IssueAction action={action} issue={issue} key={action} {...actions} />
-                    ))}
-                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground" title={issue.detail}>
+                    {issue.detail}
+                  </p>
                 ) : null}
               </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+              {issue.actions.length > 0 ? (
+                <div className="flex shrink-0 flex-wrap justify-end gap-2 self-center">
+                  {issue.actions.map((action) => (
+                    <IssueAction action={action} issue={issue} key={action} {...actions} />
+                  ))}
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="grid items-start gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+          {issues.map((issue) => (
+            <li className="h-full rounded-lg bg-muted/40 px-3 py-3" key={issue.id}>
+              <div className="flex min-w-0 items-start gap-3">
+                {issue.severity === 'error' ? (
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">{issue.title}</p>
+                  {issue.detail ? (
+                    <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{issue.detail}</p>
+                  ) : null}
+                  {issue.actions.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {issue.actions.map((action) => (
+                        <IssueAction action={action} issue={issue} key={action} {...actions} />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

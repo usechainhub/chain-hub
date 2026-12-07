@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { resolveChainHubApiPort } from "@chain-hub/contracts/dev-ports";
+
 import { isAddressInUseError, reclaimPort } from "./dev-port.js";
 import { startServer } from "./index.js";
 
-const PORT = 2342;
+const PORT = resolveChainHubApiPort();
 const MAX_BIND_ATTEMPTS = 3;
 
 function resolveDevStaticRoot(): string | undefined {

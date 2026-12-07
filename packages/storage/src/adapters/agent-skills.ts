@@ -1,24 +1,23 @@
 import path from "node:path";
 
-import { type AssetDetail, type AssetKind, type Integration } from "@chain-hub/contracts";
+import { type AssetDetail, type Integration } from "@chain-hub/contracts";
 
 import { deriveDescription, stringifyFrontmatter } from "./frontmatter.js";
-import {
-  buildInvokedSkillContent,
-  DISABLE_MODEL_INVOCATION,
-  removeInvokedSkill,
-  writeInvokedSkill
-} from "./invoke-skill.js";
+import { buildInvokedSkillContent, DISABLE_MODEL_INVOCATION } from "./invoke-skill.js";
 import { projectedFrontmatter } from "./marker.js";
 import {
   buildIntegrationStatus,
   listSkillCandidates,
   readUnmanagedCandidates,
-  removeProjectedSkill,
-  resyncSupportedAssets,
-  writeManagedFile
+  resyncSupportedAssets
 } from "./files.js";
-import { projectSkillSidecars } from "./skill-sidecars.js";
+import {
+  handlerMethods,
+  invokedSkillHandler,
+  skillHandler,
+  supportedKindsOf,
+  type KindHandlers
+} from "./kind-handlers.js";
 import type { DiscoveredCandidate, EditorAdapter } from "./types.js";
 
 // ~/.agents/skills is the neutral, cross-tool skills directory from the open
@@ -28,7 +27,6 @@ import type { DiscoveredCandidate, EditorAdapter } from "./types.js";
 // own adapter paths too (Claude Code, Cursor, Devin, Windsurf, Antigravity).
 // Prompts/workflows land here too — as invoke-only skills (disable-model-invocation),
 // the open-standard equivalent of a user-triggered asset.
-const SUPPORTED_KINDS: AssetKind[] = ["skills", "prompts", "workflows"];
 
 export function agentSkillsDir(homeDir: string): string {
   return path.join(homeDir, ".agents", "skills");
@@ -43,30 +41,15 @@ function buildSkillContent(asset: AssetDetail): string {
   return stringifyFrontmatter(projectedFrontmatter(asset, source, { name: true, description }), body);
 }
 
-async function writeAsset(chainHome: string, homeDir: string, asset: AssetDetail, options?: { force?: boolean }): Promise<void> {
-  const filePath = skillPath(homeDir, asset.name);
+const buildInvoked = (asset: AssetDetail) => buildInvokedSkillContent(asset, DISABLE_MODEL_INVOCATION);
 
-  if (asset.kind === "prompts" || asset.kind === "workflows") {
-    await writeInvokedSkill(filePath, buildInvokedSkillContent(asset, DISABLE_MODEL_INVOCATION), asset, { ...options, backup: { chainHome, homeDir } });
-    return;
-  }
-
-  if (asset.kind !== "skills") {
-    return;
-  }
-  await writeManagedFile(filePath, buildSkillContent(asset), "frontmatter", { ...options, backup: { chainHome, homeDir } });
-  await projectSkillSidecars(chainHome, path.dirname(filePath), asset.name);
-}
-
-async function removeAsset(_chainHome: string, homeDir: string, kind: AssetKind, name: string): Promise<void> {
-  if (kind === "skills") {
-    await removeProjectedSkill(skillPath(homeDir, name));
-    return;
-  }
-  if (kind === "prompts" || kind === "workflows") {
-    await removeInvokedSkill(skillPath(homeDir, name), kind, name);
-  }
-}
+const HANDLERS: KindHandlers = {
+  skills: skillHandler(skillPath, buildSkillContent),
+  prompts: invokedSkillHandler("prompts", skillPath, buildInvoked),
+  workflows: invokedSkillHandler("workflows", skillPath, buildInvoked)
+};
+const SUPPORTED_KINDS = supportedKindsOf(HANDLERS);
+const { writeAsset, removeAsset } = handlerMethods(HANDLERS);
 
 async function resync(chainHome: string, homeDir: string, assets: AssetDetail[]): Promise<void> {
   await resyncSupportedAssets(SUPPORTED_KINDS, assets, (asset, options) => writeAsset(chainHome, homeDir, asset, options));

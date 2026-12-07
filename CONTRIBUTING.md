@@ -1,5 +1,8 @@
 # Contributing to Chain Hub
 
+> **Note for agents in the silvfox monorepo:** this doc is upstream-facing (for the
+> OSS Chain Hub extraction). Local commands and verify steps live in `AGENTS.md`.
+
 Thanks for your interest in contributing. Chain Hub is a local-first AI workspace
 control plane: one hub folder, one CLI, one dashboard, synced into your editors.
 

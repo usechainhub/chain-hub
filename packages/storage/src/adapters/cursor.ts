@@ -1,27 +1,27 @@
 import path from "node:path";
 
-import { type AssetDetail, type AssetKind, type Integration } from "@chain-hub/contracts";
+import { type AssetDetail, type Integration } from "@chain-hub/contracts";
 
 import { deriveDescription, stringifyFrontmatter } from "./frontmatter.js";
-import {
-  buildInvokedSkillContent,
-  DISABLE_MODEL_INVOCATION,
-  removeInvokedSkill,
-  writeInvokedSkill
-} from "./invoke-skill.js";
+import { buildInvokedSkillContent, DISABLE_MODEL_INVOCATION } from "./invoke-skill.js";
 import { projectedFrontmatter } from "./marker.js";
-import { removeMcpServer, syncMcpServers, writeMcpServer } from "./mcp-config.js";
+import { discoverMcpServers, syncMcpServers } from "./mcp-config.js";
 import {
   buildIntegrationStatus,
   listFlatCandidates,
   listSkillCandidates,
   readUnmanagedCandidates,
-  removeManagedFile,
-  removeProjectedSkill,
-  resyncSupportedAssets,
-  writeManagedFile
+  resyncSupportedAssets
 } from "./files.js";
-import { projectSkillSidecars } from "./skill-sidecars.js";
+import {
+  handlerMethods,
+  invokedSkillHandler,
+  managedFileHandler,
+  mcpServerHandler,
+  skillHandler,
+  supportedKindsOf,
+  type KindHandlers
+} from "./kind-handlers.js";
 import type { DiscoveredCandidate, EditorAdapter } from "./types.js";
 
 // Cursor discovery paths (user-level): notes/docs/editor-adapters-research.md#cursor
@@ -29,7 +29,6 @@ import type { DiscoveredCandidate, EditorAdapter } from "./types.js";
 // Prompts/workflows project as invoke-only skills: .cursor/skills/<name>/SKILL.md
 // + disable-model-invocation, matching how Cursor folds Commands into Skills.
 // MCP servers merge into ~/.cursor/mcp.json.
-const SUPPORTED_KINDS: AssetKind[] = ["skills", "rules", "prompts", "workflows", "mcp"];
 
 function mcpConfigPath(homeDir: string): string {
   return path.join(homeDir, ".cursor", "mcp.json");
@@ -39,11 +38,11 @@ function baseDir(homeDir: string, kind: "skills" | "rules"): string {
   return path.join(homeDir, ".cursor", kind);
 }
 
-function targetPath(homeDir: string, kind: AssetKind, name: string): string {
-  if (kind === "skills" || kind === "prompts" || kind === "workflows") {
-    return path.join(baseDir(homeDir, "skills"), name, "SKILL.md");
-  }
+function skillPath(homeDir: string, name: string): string {
+  return path.join(baseDir(homeDir, "skills"), name, "SKILL.md");
+}
 
+function rulePath(homeDir: string, name: string): string {
   return path.join(baseDir(homeDir, "rules"), `${name}.mdc`);
 }
 
@@ -61,51 +60,17 @@ function buildContent(asset: AssetDetail): string {
   return stringifyFrontmatter(projectedFrontmatter(asset, source, { description, defaults }), body);
 }
 
-async function writeAsset(chainHome: string, homeDir: string, asset: AssetDetail, options?: { force?: boolean }): Promise<void> {
-  if (!SUPPORTED_KINDS.includes(asset.kind)) {
-    return;
-  }
+const buildInvoked = (asset: AssetDetail) => buildInvokedSkillContent(asset, DISABLE_MODEL_INVOCATION);
 
-  if (asset.kind === "prompts" || asset.kind === "workflows") {
-    const filePath = targetPath(homeDir, asset.kind, asset.name);
-    await writeInvokedSkill(filePath, buildInvokedSkillContent(asset, DISABLE_MODEL_INVOCATION), asset, { ...options, backup: { chainHome, homeDir } });
-    return;
-  }
-
-  if (asset.kind === "mcp") {
-    await writeMcpServer(mcpConfigPath(homeDir), asset);
-    return;
-  }
-
-  await writeManagedFile(targetPath(homeDir, asset.kind, asset.name), buildContent(asset), "frontmatter", { ...options, backup: { chainHome, homeDir } });
-
-  if (asset.kind === "skills") {
-    await projectSkillSidecars(chainHome, path.dirname(targetPath(homeDir, "skills", asset.name)), asset.name);
-  }
-}
-
-async function removeAsset(_chainHome: string, homeDir: string, kind: AssetKind, name: string): Promise<void> {
-  if (!SUPPORTED_KINDS.includes(kind)) {
-    return;
-  }
-
-  if (kind === "skills") {
-    await removeProjectedSkill(targetPath(homeDir, kind, name));
-    return;
-  }
-
-  if (kind === "prompts" || kind === "workflows") {
-    await removeInvokedSkill(targetPath(homeDir, kind, name), kind, name);
-    return;
-  }
-
-  if (kind === "mcp") {
-    await removeMcpServer(mcpConfigPath(homeDir), name);
-    return;
-  }
-
-  await removeManagedFile(targetPath(homeDir, kind, name));
-}
+const HANDLERS: KindHandlers = {
+  skills: skillHandler(skillPath, buildContent),
+  rules: managedFileHandler(rulePath, buildContent),
+  prompts: invokedSkillHandler("prompts", skillPath, buildInvoked),
+  workflows: invokedSkillHandler("workflows", skillPath, buildInvoked),
+  mcp: mcpServerHandler(mcpConfigPath)
+};
+const SUPPORTED_KINDS = supportedKindsOf(HANDLERS);
+const { writeAsset, removeAsset } = handlerMethods(HANDLERS);
 
 async function resync(chainHome: string, homeDir: string, assets: AssetDetail[]): Promise<void> {
   await resyncSupportedAssets(SUPPORTED_KINDS, assets, (asset, options) => writeAsset(chainHome, homeDir, asset, options));
@@ -126,6 +91,7 @@ async function discover(homeDir: string): Promise<DiscoveredCandidate[]> {
 
   results.push(...(await readUnmanagedCandidates(await listSkillCandidates(baseDir(homeDir, "skills")), "skills")));
   results.push(...(await readUnmanagedCandidates(await listFlatCandidates(baseDir(homeDir, "rules"), ".mdc"), "rules")));
+  results.push(...(await discoverMcpServers(mcpConfigPath(homeDir))));
 
   return results;
 }

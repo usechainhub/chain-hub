@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
-import { openReportCount } from '@/lib/learnings';
 import { cn } from '@/lib/utils';
 import type { SkillReflection } from '@/types';
 
@@ -17,14 +16,14 @@ interface SkillCollectionListProps {
 /**
  * Scrollable master list of learning collections: open reports first in a
  * labelled group, quiet collections collapsed behind a toggle so long
- * histories do not stretch the page.
+ * histories do not stretch the page. Failure counts get the destructive
+ * badge so severity reads at a glance.
  */
 export function SkillCollectionList({ open, quiet, hubSkills, activeSkill, onSelect }: SkillCollectionListProps) {
   const [showQuiet, setShowQuiet] = useState(false);
   const quietVisible = showQuiet || open.length === 0;
 
   const renderRow = (entry: SkillReflection) => {
-    const reports = openReportCount(entry);
     const isActive = entry.skill === activeSkill;
     const inHub = hubSkills.has(entry.skill);
     return (
@@ -41,9 +40,28 @@ export function SkillCollectionList({ open, quiet, hubSkills, activeSkill, onSel
           onClick={() => onSelect(entry.skill)}
           type="button"
         >
-          <span className="min-w-0 flex-1 truncate">{entry.skill}</span>
+          <span className="min-w-0 flex-1 truncate" title={entry.skill}>
+            {entry.skill}
+          </span>
           {!inHub ? <Badge variant="default">no skill</Badge> : null}
-          {reports > 0 ? <Badge variant="warning">{reports} open</Badge> : null}
+          {entry.openFailureCount > 0 ? (
+            <Badge title={`${entry.openFailureCount} open failure${entry.openFailureCount === 1 ? '' : 's'}`} variant="destructive">
+              {entry.openFailureCount}
+              <span className="sr-only"> failure{entry.openFailureCount === 1 ? '' : 's'}</span>
+            </Badge>
+          ) : null}
+          {entry.openCorrectionCount > 0 ? (
+            <Badge title={`${entry.openCorrectionCount} open correction${entry.openCorrectionCount === 1 ? '' : 's'}`} variant="warning">
+              {entry.openCorrectionCount}
+              <span className="sr-only"> correction{entry.openCorrectionCount === 1 ? '' : 's'}</span>
+            </Badge>
+          ) : null}
+          {entry.openNoteCount > 0 ? (
+            <Badge title={`${entry.openNoteCount} open note${entry.openNoteCount === 1 ? '' : 's'}`} variant="default">
+              {entry.openNoteCount}
+              <span className="sr-only"> note{entry.openNoteCount === 1 ? '' : 's'}</span>
+            </Badge>
+          ) : null}
         </button>
       </li>
     );
@@ -63,7 +81,7 @@ export function SkillCollectionList({ open, quiet, hubSkills, activeSkill, onSel
             <button
               aria-expanded={quietVisible}
               className={cn(
-                'flex w-full items-center justify-between gap-2 bg-card px-3 py-2 text-left text-xs font-medium transition-colors',
+                'flex w-full items-center justify-between gap-2 bg-card px-3 py-2.5 text-left text-xs font-medium transition-colors',
                 'text-muted-foreground hover:text-foreground',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                 quietVisible ? 'sticky top-0 z-10' : ''

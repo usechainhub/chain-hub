@@ -10,7 +10,8 @@ vi.mock("@chain-hub/storage", () => ({
   listCatalogEntries: vi.fn(),
   refreshCatalogIndexes: vi.fn(),
   resolveChainHome: vi.fn(),
-  syncAssetToEditors: vi.fn()
+  syncAssetToEditors: vi.fn(),
+  withBulkSyncPending: (_chainHome: string, operation: () => Promise<unknown>) => operation()
 }));
 
 import {

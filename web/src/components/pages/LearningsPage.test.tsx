@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,9 @@ import type { CaptureEvent, LearningsTimeline, ReflectionReport } from '@/types'
 
 import { LearningsPage } from './LearningsPage';
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+vi.mock('sonner', () => ({
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() })
+}));
 
 const correction: CaptureEvent = {
   id: 'evt-1',
@@ -66,17 +68,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('LearningsPage', () => {
-  it('shows skill reflections and links skills needing attention to an audit', async () => {
+  it('shows open reports in the master list and links the active skill to an audit', async () => {
     vi.spyOn(learningsApi, 'getReflection').mockResolvedValue(report());
     renderWithProviders(<LearningsPage />, { route: '/learnings' });
 
-    expect(await screen.findByText('Needs attention')).toBeInTheDocument();
-    for (const link of screen.getAllByRole('link', { name: 'Audit skill' })) {
-      expect(link).toHaveAttribute('href', expect.stringContaining('asset=pr-review'));
-    }
+    expect(await screen.findByRole('heading', { name: 'Learnings' })).toBeInTheDocument();
+    expect(await screen.findByText('Open reports · 1')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Review & apply/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Audit skill' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('asset=pr-review')
+    );
   });
 
   it('renders the trend badge as a tooltip trigger and offers an audit action for open issues', async () => {
@@ -119,7 +125,7 @@ describe('LearningsPage', () => {
       'href',
       expect.stringContaining('asset=pr-review')
     );
-    expect(screen.getByRole('button', { name: 'Mark addressed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
   });
 
   it('offers a create-skill link seeded with open reports for a topic with no skill in the hub', async () => {
@@ -238,18 +244,49 @@ describe('LearningsPage', () => {
     expect(await screen.findByRole('button', { name: /done-skill/ })).toBeInTheDocument();
   });
 
-  it('marks a skill as addressed so it leaves the needs-attention list', async () => {
-    const user = userEvent.setup();
+  it('dismisses a skill after an undo window and offers Undo in a toast', async () => {
     vi.spyOn(learningsApi, 'getReflection').mockResolvedValue(report());
     const resolve = vi
       .spyOn(learningsApi, 'resolveSkill')
       .mockResolvedValue({ skill: 'pr-review', resolvedAt: correction.capturedAt, resolvedCount: 1 });
     renderWithProviders(<LearningsPage />, { route: '/learnings' });
+    const dismiss = await screen.findByRole('button', { name: 'Dismiss' });
 
-    await user.click((await screen.findAllByRole('button', { name: 'Mark addressed' }))[0]);
+    vi.useFakeTimers();
+    fireEvent.click(dismiss);
+
+    expect(toast).toHaveBeenCalledWith(
+      'Clearing open reports for pr-review',
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
+    );
+    expect(resolve).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(6000);
+    vi.useRealTimers();
 
     await waitFor(() => expect(resolve).toHaveBeenCalledWith({ skill: 'pr-review' }));
-    expect(toast.success).toHaveBeenCalledWith('Marked as addressed');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Reports cleared for pr-review'));
+  });
+
+  it('cancels a pending dismiss when Undo is chosen', async () => {
+    vi.spyOn(learningsApi, 'getReflection').mockResolvedValue(report());
+    const resolve = vi.spyOn(learningsApi, 'resolveSkill').mockResolvedValue({
+      skill: 'pr-review',
+      resolvedAt: correction.capturedAt,
+      resolvedCount: 1
+    });
+    renderWithProviders(<LearningsPage />, { route: '/learnings' });
+    const dismiss = await screen.findByRole('button', { name: 'Dismiss' });
+
+    vi.useFakeTimers();
+    fireEvent.click(dismiss);
+
+    const [, options] = vi.mocked(toast).mock.calls[0]!;
+    (options as { action: { onClick: () => void } }).action.onClick();
+
+    vi.advanceTimersByTime(6000);
+    vi.useRealTimers();
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('shows the empty state when nothing was captured', async () => {
@@ -266,8 +303,8 @@ describe('LearningsPage', () => {
     renderWithProviders(<LearningsPage />, { route: '/learnings' });
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Event type' }), 'correction');
-    await user.type(screen.getByRole('textbox', { name: 'Skill slug' }), '  pr-review ');
-    await user.type(screen.getByRole('textbox', { name: 'Event summary' }), 'Skill should check test coverage');
+    await user.type(screen.getByRole('combobox', { name: 'Skill' }), '  pr-review ');
+    await user.type(screen.getByRole('textbox', { name: 'What happened' }), 'Skill should check test coverage');
     await user.click(screen.getByRole('button', { name: 'Log event' }));
 
     await waitFor(() =>

@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Download, ExternalLink, FolderTree, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
+import { ArrowLeft, Download, ExternalLink, FolderTree, ShieldAlert, ShieldCheck, Star, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { Alert, AlertDescription, AlertIcon } from '@/components/ui/alert';
@@ -49,22 +51,61 @@ export function CatalogDetailPanel({
 
   const verdict = entry.securityScan?.verdict ?? null;
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onBack]);
+
   return (
     <Card
       aria-label={`${entry.name} details`}
       className={cn(
         'fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden rounded-none border-0 bg-card',
+        'animate-[fade-up_200ms_ease-out_both]',
         'xl:static xl:z-auto xl:rounded-xl xl:border xl:border-border xl:bg-card'
       )}
       role="region"
     >
       <CardHeader>
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <Button className="xl:hidden" onClick={onBack} size="icon-sm" type="button" variant="ghost">
+          <Button
+            className="-ml-1.5 shrink-0 gap-1 px-2 text-muted-foreground hover:text-foreground"
+            onClick={onBack}
+            size="sm"
+            title="Back to the full catalog (Esc)"
+            type="button"
+            variant="ghost"
+          >
             <ArrowLeft className="size-4" />
-            <span className="sr-only">Back to catalog</span>
+            <span className="hidden xl:inline">Back to catalog</span>
+            <span className="sr-only xl:hidden">Back to catalog</span>
           </Button>
           <div className="grid min-w-0 flex-1 gap-1">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
+              <button
+                className="shrink-0 rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={onBack}
+                type="button"
+              >
+                Catalog
+              </button>
+              <span aria-hidden className="shrink-0">/</span>
+              <Link
+                className="shrink-0 rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                to={`/catalog?kind=${entry.kind}`}
+              >
+                {meta.plural}
+              </Link>
+              <span aria-hidden className="shrink-0">/</span>
+              <span className="truncate text-foreground/80" title={entry.name}>
+                {entry.name}
+              </span>
+            </nav>
             <CardTitle className="truncate">{entry.name}</CardTitle>
             <p className="truncate font-mono text-xs text-muted-foreground">
               {entry.kind}/{entry.id}
@@ -72,7 +113,19 @@ export function CatalogDetailPanel({
             {entry.author ? <p className="text-xs text-muted-foreground">by {entry.author}</p> : null}
           </div>
         </div>
-        <Badge variant="accent">{meta.label}</Badge>
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge variant="accent">{meta.label}</Badge>
+          <Button
+            className="hidden xl:inline-flex"
+            onClick={onBack}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <X className="size-4" />
+            <span className="sr-only">Close details panel</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="grid flex-1 content-start gap-5 overflow-y-auto">
@@ -108,7 +161,7 @@ export function CatalogDetailPanel({
         </div>
         {verdict === 'fail' ? (
           <p className="text-xs text-muted-foreground">
-            The scan found high-severity issues — installing this entry is blocked unless you explicitly override.
+            The scan found high-severity issues, so installing this entry is blocked unless you explicitly override.
           </p>
         ) : null}
 

@@ -165,8 +165,8 @@ describe("windsurfAdapter.status", () => {
   it("reports skills+rules+workflows as supported, agents as unsupported", async () => {
     const homeDir = await makeTmpHome();
     const result = await windsurfAdapter.status(homeDir);
-    expect(result.supportedKinds).toEqual(["skills", "rules", "workflows", "prompts"]);
-    expect(result.unsupportedKinds).toEqual(["agents", "mcp", "hooks"]);
+    expect(result.supportedKinds).toEqual(["skills", "rules", "workflows", "prompts", "mcp"]);
+    expect(result.unsupportedKinds).toEqual(["agents", "hooks"]);
     expect(result.label).toBe("Windsurf (Devin Desktop)");
     expect(result.targetPaths).toContain(path.join(homeDir, ".codeium", "windsurf", "skills"));
   });
@@ -180,5 +180,51 @@ describe("windsurfAdapter.status", () => {
     const result = await windsurfAdapter.status(homeDir);
     expect(result.connected).toBe(true);
     expect(result.mode).toBe("managed");
+  });
+});
+
+describe("windsurfAdapter mcp", () => {
+  const mcpAsset = (name: string): AssetDetail => makeAsset({
+    id: `mcp:${name}`,
+    kind: "mcp",
+    name,
+    relativePath: `mcp/${name}.md`,
+    content: `---\nname: ${name}\nurl: "https://${name}.example.com/mcp"\nheaders: { Authorization: "Bearer tok" }\ntype: http\n---\n\nx.`
+  });
+
+  it("writes marked entries with serverUrl to ~/.codeium/windsurf/mcp_config.json", async () => {
+    const homeDir = await makeTmpHome();
+    await windsurfAdapter.writeAsset("/chain-home", homeDir, mcpAsset("demo"));
+
+    const config = JSON.parse(await fs.readFile(path.join(homeDir, ".codeium", "windsurf", "mcp_config.json"), "utf8"));
+    expect(config.mcpServers.demo._chain_hub_source).toBe("mcp/demo");
+    expect(config.mcpServers.demo.url).toBe("https://demo.example.com/mcp");
+    expect(config.mcpServers.demo.serverUrl).toBe("https://demo.example.com/mcp");
+  });
+
+  it("resync drops stale managed entries and keeps foreign servers", async () => {
+    const homeDir = await makeTmpHome();
+    const file = path.join(homeDir, ".codeium", "windsurf", "mcp_config.json");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ mcpServers: { mine: { serverUrl: "https://mine.example.com" }, stale: { _chain_hub_source: "mcp/stale" } } }), "utf8");
+
+    await windsurfAdapter.resync("/chain-home", homeDir, [mcpAsset("demo")]);
+
+    const config = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(config.mcpServers.mine).toEqual({ serverUrl: "https://mine.example.com" });
+    expect(config.mcpServers.stale).toBeUndefined();
+    expect(config.mcpServers.demo._chain_hub_source).toBe("mcp/demo");
+  });
+
+  it("discovers foreign mcp servers as import candidates", async () => {
+    const homeDir = await makeTmpHome();
+    const file = path.join(homeDir, ".codeium", "windsurf", "mcp_config.json");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ mcpServers: { foreign: { serverUrl: "https://f.example.com" } } }), "utf8");
+
+    const candidates = await windsurfAdapter.discover(homeDir);
+    expect(candidates).toEqual([
+      expect.objectContaining({ kind: "mcp", name: "foreign" })
+    ]);
   });
 });

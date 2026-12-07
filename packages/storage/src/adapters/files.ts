@@ -103,6 +103,58 @@ export async function removeManagedFile(filePath: string, markerCheck: MarkerChe
   await fs.unlink(filePath);
 }
 
+const SCRIPT_FILE_MARKER = "# chain-hub:managed";
+
+async function fileIsManaged(filePath: string): Promise<boolean> {
+  try {
+    const content = await fs.readFile(filePath, "utf8");
+    return (
+      content.includes(SCRIPT_FILE_MARKER) ||
+      hasFrontmatterMarker(parseFrontmatter(content).data) ||
+      hasHeaderMarker(content)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Removes every Chain-Hub-marked file under a projection directory — the
+ * uninstall safety net for stale projections whose hub asset is already gone.
+ * A directory holding a marked SKILL.md goes whole (sidecar files carry no
+ * marker); foreign files and directories are never touched. Returns the number
+ * of files or skill directories removed.
+ */
+export async function sweepManagedFiles(dirPath: string): Promise<number> {
+  const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => null);
+  if (!entries) {
+    return 0;
+  }
+
+  let removed = 0;
+  for (const entry of entries) {
+    const entryPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      const skillFile = path.join(entryPath, "SKILL.md");
+      if ((await pathExists(skillFile)) && (await fileIsManaged(skillFile))) {
+        await fs.rm(entryPath, { recursive: true, force: true });
+        removed += 1;
+        continue;
+      }
+      removed += await sweepManagedFiles(entryPath);
+      await removeEmptyDir(entryPath);
+      continue;
+    }
+    if (entry.isFile() && (await fileIsManaged(entryPath))) {
+      await fs.unlink(entryPath);
+      removed += 1;
+    }
+  }
+
+  await removeEmptyDir(dirPath);
+  return removed;
+}
+
 export async function removeEmptyDir(dirPath: string): Promise<void> {
   const remaining = await fs.readdir(dirPath).catch(() => null);
 

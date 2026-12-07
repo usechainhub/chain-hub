@@ -5,13 +5,27 @@ import { Link } from 'react-router-dom';
 
 import { Alert, AlertDescription, AlertIcon } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/common/EmptyState';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { issuesApi, overviewApi } from '@/lib/api';
 import { ASSET_KIND_LABELS, ASSET_KINDS } from '@/lib/constants';
+import { formatDate } from '@/lib/format-time';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
+import type { HubIssueKind } from '@/types';
+
+/** Friendly issue category names for the attention banner breakdown. */
+const ISSUE_GROUP_LABELS: Record<HubIssueKind, string> = {
+  health: 'structure',
+  compat: 'structure',
+  'agents-drift': '~/.agents imports',
+  'skill-check': 'skill checks',
+  'skill-update': 'skill updates',
+  sync: 'backup',
+  security: 'security scans',
+  'editor-sync': 'editor sync'
+};
 
 export function OverviewPage() {
   const overview = useQuery({
@@ -29,7 +43,17 @@ export function OverviewPage() {
   }
 
   if (overview.isError) {
-    return <EmptyState description="The overview is temporarily unavailable." title="Unable to load overview" />;
+    return (
+      <EmptyState
+        action={
+          <Button onClick={() => void overview.refetch()} size="sm" variant="secondary">
+            Retry
+          </Button>
+        }
+        description="The overview is temporarily unavailable."
+        title="Unable to load overview"
+      />
+    );
   }
 
   const data = overview.data;
@@ -43,11 +67,29 @@ export function OverviewPage() {
   const needsSetup = !data.health.initialized || data.storage.indexedAssets === 0;
   const issueCount = data.health.issues.length;
 
+  // Breakdown so "49 issues" reads as 45 security scans + 4 skill updates,
+  // not one undifferentiated alarm.
+  const issueBreakdown = Object.entries(
+    hubIssues.reduce<Partial<Record<HubIssueKind, number>>>((counts, issue) => {
+      counts[issue.kind] = (counts[issue.kind] ?? 0) + 1;
+      return counts;
+    }, {})
+  )
+    .reduce<Map<string, number>>((groups, [kind, count]) => {
+      const label = ISSUE_GROUP_LABELS[kind as HubIssueKind];
+      groups.set(label, (groups.get(label) ?? 0) + (count ?? 0));
+      return groups;
+    }, new Map());
+  const issueBreakdownText = [...issueBreakdown.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, count]) => `${count} ${label}`)
+    .join(' · ');
+
   return (
     <section className="mx-auto grid w-full max-w-5xl gap-8">
       <header className="grid gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">Hub status</h2>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Overview</h1>
           <Badge variant={isHealthy ? 'success' : 'warning'}>
             {isHealthy ? 'Healthy' : 'Needs attention'}
           </Badge>
@@ -89,6 +131,9 @@ export function OverviewPage() {
           <p className="min-w-0 flex-1 text-sm text-foreground">
             <span className="font-medium tabular-nums">{hubIssues.length}</span> issue
             {hubIssues.length === 1 ? '' : 's'} need{hubIssues.length === 1 ? 's' : ''} attention
+            {issueBreakdownText ? (
+              <span className="block text-xs text-muted-foreground">{issueBreakdownText}</span>
+            ) : null}
           </p>
           <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
             View health
@@ -126,7 +171,7 @@ export function OverviewPage() {
             <p className="text-sm leading-5 text-muted-foreground">
               Initialized{' '}
               <span className="text-foreground">
-                {data.initializedAt ? new Date(data.initializedAt).toLocaleString() : 'Not yet'}
+                {data.initializedAt ? formatDate(data.initializedAt) : 'Not yet'}
               </span>
             </p>
             <p className="text-sm leading-5 text-muted-foreground">

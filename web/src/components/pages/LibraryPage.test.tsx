@@ -217,6 +217,61 @@ describe('LibraryPage', () => {
     expect(editor).toHaveAttribute('readonly');
   });
 
+  it('offers Unlink for upstream skills and detaches the copy on click', async () => {
+    const user = userEvent.setup();
+    const upstreamSkill = makeAsset({
+      kind: 'skills',
+      name: 'community-skill',
+      content: '---\nname: community-skill\ndescription: A community skill\n---\n\n# Body\n',
+      provenance: {
+        source: 'https://github.com/example/skills',
+        sourceType: 'git',
+        updatedAt: '2026-09-01T00:00:00.000Z'
+      }
+    });
+
+    vi.spyOn(libraryApi, 'getAll').mockResolvedValue([...assets, upstreamSkill]);
+    vi.spyOn(libraryApi, 'getByKindAndName').mockImplementation(async (kind, name) => {
+      const asset = [...assets, upstreamSkill].find((item) => item.kind === kind && item.name === name);
+      if (!asset) throw new Error('Asset not found');
+      return asset;
+    });
+    const unlinkSpy = vi.spyOn(libraryApi, 'unlinkSkill').mockResolvedValue({ ok: true });
+
+    renderWithProviders(<LibraryPage />, { route: '/library?kind=skills&asset=community-skill' });
+
+    await user.click(await screen.findByRole('button', { name: 'Unlink' }));
+
+    await waitFor(() => expect(unlinkSpy).toHaveBeenCalledWith('community-skill'));
+    expect(toast.success).toHaveBeenCalledWith('community-skill is now a local, editable skill');
+  });
+
+  it('does not offer Unlink for upstream non-skill assets', async () => {
+    const upstreamAgent = makeAsset({
+      kind: 'agents',
+      name: 'qa-agent',
+      content: '---\nname: qa-agent\ndescription: QA agent\n---\n\n# QA\n',
+      provenance: {
+        source: 'https://github.com/example/agents',
+        sourceType: 'git',
+        updatedAt: '2026-09-01T00:00:00.000Z'
+      }
+    });
+
+    vi.spyOn(libraryApi, 'getAll').mockResolvedValue([...assets, upstreamAgent]);
+    vi.spyOn(libraryApi, 'getByKindAndName').mockImplementation(async (kind, name) => {
+      const asset = [...assets, upstreamAgent].find((item) => item.kind === kind && item.name === name);
+      if (!asset) throw new Error('Asset not found');
+      return asset;
+    });
+
+    renderWithProviders(<LibraryPage />, { route: '/library?kind=agents&asset=qa-agent' });
+
+    expect(await screen.findByText('Viewing upstream agents')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unlink' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fork to customize' })).toBeInTheDocument();
+  });
+
   it('treats catalog-installed agents as upstream and forks them as agents', async () => {
     const user = userEvent.setup();
     const upstreamAgent = makeAsset({
@@ -401,5 +456,35 @@ describe('LibraryPage', () => {
     expect(
       within(dialog).getByText(/Fork this skill first if you want AI to apply improvements to a local copy/)
     ).toBeInTheDocument();
+  });
+
+  it('allows sorting and filtering assets with reset functionality', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LibraryPage />);
+
+    expect(await screen.findByText('pdf-tool')).toBeInTheDocument();
+    expect(screen.getByText('testing-style')).toBeInTheDocument();
+
+    const sortSelect = screen.getByLabelText('Sort assets');
+    const statusSelect = screen.getByLabelText('Filter by status');
+    const timeSelect = screen.getByLabelText('Filter by time');
+
+    expect(sortSelect).toHaveValue('default');
+    expect(statusSelect).toHaveValue('all');
+    expect(timeSelect).toHaveValue('all');
+    expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+
+    // Select sort by name
+    await user.selectOptions(sortSelect, 'name');
+    expect(sortSelect).toHaveValue('name');
+
+    // Reset button should now be present
+    const resetButton = await screen.findByRole('button', { name: 'Reset' });
+    expect(resetButton).toBeInTheDocument();
+
+    // Clicking reset button clears active sort
+    await user.click(resetButton);
+    expect(sortSelect).toHaveValue('default');
+    expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
   });
 });

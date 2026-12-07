@@ -9,10 +9,13 @@ import {
 import {
   captureHubEvent,
   foldHubLearnings,
+  getHubContribution,
   getHubFoldArtifact,
   getHubLearningsTimeline,
   getHubReflectionReport,
+  listHubContributions,
   listHubFoldArtifacts,
+  refreshHubContributions,
   resolveHubSkillLearnings
 } from "@chain-hub/domain";
 
@@ -62,5 +65,22 @@ export function registerLearningsRoutes(app: Hono, options: RouteOptions): void 
   app.get("/api/learnings/reflect", async (context) => {
     const report = await getHubReflectionReport(options.chainHome);
     return context.json(report);
+  });
+
+  app.get("/api/contributions", async (context) => {
+    return context.json(await listHubContributions(options.chainHome));
+  });
+
+  app.get("/api/contributions/:date/:skill", async (context) => {
+    const contribution = await getHubContribution(
+      options.chainHome,
+      context.req.param("date"),
+      context.req.param("skill")
+    );
+    return context.json(contribution);
+  });
+
+  app.post("/api/contributions/refresh", async (context) => {
+    return context.json(await refreshHubContributions(options.chainHome));
   });
 }

@@ -240,8 +240,8 @@ describe("devinAdapter.status", () => {
   it("reports all four kinds as supported, prompts as unsupported", async () => {
     const homeDir = await makeTmpHome();
     const result = await devinAdapter.status(homeDir);
-    expect(result.supportedKinds).toEqual(["skills", "agents", "rules", "workflows", "prompts"]);
-    expect(result.unsupportedKinds).toEqual(["mcp", "hooks"]);
+    expect(result.supportedKinds).toEqual(["skills", "agents", "rules", "workflows", "prompts", "mcp"]);
+    expect(result.unsupportedKinds).toEqual(["hooks"]);
     expect(result.label).toBe("Devin CLI");
     expect(result.targetPaths).toContain(path.join(configDir(homeDir), "skills"));
     expect(result.targetPaths).toContain(path.join(homeDir, ".devin", "rules"));
@@ -256,5 +256,34 @@ describe("devinAdapter.status", () => {
     const result = await devinAdapter.status(homeDir);
     expect(result.connected).toBe(true);
     expect(result.mode).toBe("managed");
+  });
+});
+
+describe("devinAdapter mcp", () => {
+  const mcpAsset = (name: string): AssetDetail => makeAsset({
+    id: `mcp:${name}`,
+    kind: "mcp",
+    name,
+    relativePath: `mcp/${name}.md`,
+    content: `---\nname: ${name}\nurl: "https://${name}.example.com/mcp"\nheaders: { Authorization: "Bearer tok" }\ntype: http\n---\n\nx.`
+  });
+
+  it("writes marked entries with serverUrl to <devin config>/mcp_config.json", async () => {
+    const homeDir = await makeTmpHome();
+    await devinAdapter.writeAsset("/chain-home", homeDir, mcpAsset("demo"));
+
+    const config = JSON.parse(await fs.readFile(path.join(configDir(homeDir), "mcp_config.json"), "utf8"));
+    expect(config.mcpServers.demo._chain_hub_source).toBe("mcp/demo");
+    expect(config.mcpServers.demo.url).toBe("https://demo.example.com/mcp");
+    expect(config.mcpServers.demo.serverUrl).toBe("https://demo.example.com/mcp");
+  });
+
+  it("removes managed entries on removeAsset and resync", async () => {
+    const homeDir = await makeTmpHome();
+    await devinAdapter.writeAsset("/chain-home", homeDir, mcpAsset("demo"));
+    await devinAdapter.removeAsset("/chain-home", homeDir, "mcp", "demo");
+
+    const config = JSON.parse(await fs.readFile(path.join(configDir(homeDir), "mcp_config.json"), "utf8"));
+    expect(config.mcpServers.demo).toBeUndefined();
   });
 });

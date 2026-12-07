@@ -7,17 +7,13 @@ import { hasSkillUpdate, isUpstreamOwnedSkill, resolveSkillUpstreamBrowseUrl } f
 import type {
   AnalysisItem,
   AssetRecord,
-  DiscoveredAsset,
-  OwnershipFilter
+  DiscoveredAsset
 } from '@/types';
 import type { AnalysisEntry } from './analyze-assets';
 import {
   filterLibraryAssets,
   groupAssetsByKind,
-  groupDiscoveredByEditor,
-  parseKindParam,
-  parseOwnershipParam,
-  parseSelectedAssetParams
+  groupDiscoveredByEditor
 } from './asset-helpers';
 import { ToastItemList } from './ToastItemList';
 import { assetKey, useAnalysisReview } from './use-analysis-review';
@@ -25,6 +21,7 @@ import { useLibraryAiActions } from './use-library-ai-actions';
 import { useLibraryAnalysis } from './use-library-analysis';
 import { useLibraryAssetMutations } from './use-library-asset-mutations';
 import { useLibraryCreateFlow } from './use-library-create-flow';
+import { useLibraryFilterParams } from './use-library-filter-params';
 import { useLibraryInstallFlow } from './use-library-install-flow';
 import { useUnsavedChangesGuard } from './use-unsaved-changes-guard';
 import { useLibraryViewState } from './use-library-view-state';
@@ -58,12 +55,20 @@ export function useLibraryPage() {
     setFilterKind,
     ownership,
     setOwnership,
+    sort,
+    setSort,
+    status,
+    setStatus,
+    time,
+    setTime,
     editorContent,
     setEditorContent,
     previewFilePath,
     setPreviewFilePath,
     autoAuditAsset,
     setAutoAuditAsset,
+    fromLearningsAsset,
+    setFromLearningsAsset,
     updateResults,
     setUpdateResults,
     relinkTarget,
@@ -91,53 +96,22 @@ export function useLibraryPage() {
 
   const { setCreateOpenFromParams, seedCreateDraft } = createFlow;
 
-  useEffect(() => {
-    setCreateOpenFromParams(searchParams.get('create') === '1');
-    setFilterKind(parseKindParam(searchParams.get('kind')));
-    setOwnership(parseOwnershipParam(searchParams.get('ownership')));
-
-    // Deep-link into the create flow: ?create=1&name=<slug>&intent=<text> seeds the draft,
-    // e.g. from Learnings when a topic's reports have no skill yet.
-    const seedName = searchParams.get('name');
-    const seedIntent = searchParams.get('intent');
-    if (searchParams.get('create') === '1' && (seedName || seedIntent)) {
-      const parsedKind = parseKindParam(searchParams.get('kind'));
-      seedCreateDraft({
-        name: seedName ?? undefined,
-        intent: seedIntent ?? undefined,
-        kind: parsedKind === '__all__' ? undefined : parsedKind
-      });
-      const next = new URLSearchParams(searchParams);
-      next.delete('name');
-      next.delete('intent');
-      setSearchParams(next, { replace: true });
-      return;
-    }
-
-    const linkedAsset = parseSelectedAssetParams(searchParams.get('kind'), searchParams.get('asset'));
-    if (linkedAsset) {
-      setSelected(linkedAsset);
-      if (searchParams.get('audit') === '1') {
-        setAutoAuditAsset(linkedAsset.name);
-      }
-      // Consume the deep link so closing the panel does not reopen it on the next param change.
-      const next = new URLSearchParams(searchParams);
-      next.delete('asset');
-      next.delete('audit');
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setCreateOpenFromParams, setSearchParams, setSelected, setAutoAuditAsset, setFilterKind, setOwnership, seedCreateDraft]);
-
-  const setOwnershipSynced = (nextOwnership: OwnershipFilter) => {
-    setOwnership(nextOwnership);
-    const next = new URLSearchParams(searchParams);
-    if (nextOwnership === 'all') {
-      next.delete('ownership');
-    } else {
-      next.set('ownership', nextOwnership);
-    }
-    setSearchParams(next, { replace: true });
-  };
+  const { setOwnershipSynced, setSortSynced, setStatusSynced, setTimeSynced, resetFilters } =
+    useLibraryFilterParams({
+      searchParams,
+      setSearchParams,
+      setCreateOpenFromParams,
+      seedCreateDraft,
+      setSelected,
+      setAutoAuditAsset,
+      setFromLearningsAsset,
+      setSearchQuery,
+      setFilterKind,
+      setOwnership,
+      setSort,
+      setStatus,
+      setTime
+    });
 
   const library = useQuery({
     queryKey: ['library'],
@@ -190,7 +164,10 @@ export function useLibraryPage() {
     if (autoAuditAsset && selected?.name !== autoAuditAsset) {
       setAutoAuditAsset(null);
     }
-  }, [selected?.name, autoAuditAsset, setAutoAuditAsset]);
+    if (fromLearningsAsset && selected?.name !== fromLearningsAsset) {
+      setFromLearningsAsset(null);
+    }
+  }, [selected?.name, autoAuditAsset, setAutoAuditAsset, fromLearningsAsset, setFromLearningsAsset]);
 
   useEffect(() => {
     if (selectedAsset.data) {
@@ -455,8 +432,14 @@ export function useLibraryPage() {
   }, [skillUpdateCheck.data]);
 
   const filteredAssets = useMemo(
-    () => filterLibraryAssets(library.data ?? [], filterKind, searchQuery, ownership),
-    [filterKind, library.data, ownership, searchQuery]
+    () =>
+      filterLibraryAssets(library.data ?? [], filterKind, searchQuery, ownership, {
+        sort,
+        status,
+        timeFilter: time,
+        skillUpdates
+      }),
+    [filterKind, library.data, ownership, searchQuery, sort, status, time, skillUpdates]
   );
 
   const grouped = useMemo(() => groupAssetsByKind(filteredAssets), [filteredAssets]);
@@ -570,6 +553,13 @@ export function useLibraryPage() {
     setSearchQuery,
     ownership,
     setOwnershipSynced,
+    sort,
+    setSortSynced,
+    status,
+    setStatusSynced,
+    time,
+    setTimeSynced,
+    resetFilters,
     filteredAssets,
     kindSections,
     skillUpdates,
@@ -583,6 +573,7 @@ export function useLibraryPage() {
     editorContent,
     setEditorContent,
     autoAuditAsset,
+    fromLearningsAsset,
     kindAssessment,
     assetAudit,
     pendingAiEdit,

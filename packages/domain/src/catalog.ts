@@ -6,7 +6,8 @@ import {
   refreshCatalogIndexes,
   resolveChainHome,
   scanCatalogEntry,
-  syncAssetToEditors
+  syncAssetToEditors,
+  withBulkSyncPending
 } from "@chain-hub/storage";
 
 import { buildSecurityExtraScanner } from "./security.js";
@@ -27,9 +28,11 @@ export async function getLibraryCatalog(chainHomeInput: string | undefined, opti
 export async function installLibraryCatalogEntry(chainHomeInput: string | undefined, input: InstallCatalogEntryInput) {
   const chainHome = await withInitializedHub(chainHomeInput);
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const result = await installCatalogEntry(chainHome, input, { extraScanner });
-  await syncAssetToEditors(chainHome, result.asset.kind, result.asset.name, result.asset);
-  return result;
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await installCatalogEntry(chainHome, input, { extraScanner });
+    await syncAssetToEditors(chainHome, result.asset.kind, result.asset.name, result.asset);
+    return result;
+  });
 }
 
 export async function refreshLibraryCatalog(chainHomeInput: string | undefined, options: { force?: boolean } = {}) {

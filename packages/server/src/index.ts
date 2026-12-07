@@ -17,6 +17,7 @@ import { registerHubRoutes } from "./routes/hub.js";
 import { registerLearningsRoutes } from "./routes/learnings.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerSecurityRoutes } from "./routes/security.js";
+import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 
 type StartServerOptions = {
@@ -68,6 +69,7 @@ export function createServer(options: StartServerOptions = {}) {
   registerLibraryRoutes(app, routeOptions);
   registerLearningsRoutes(app, routeOptions);
   registerAiRoutes(app, routeOptions);
+  registerSettingsRoutes(app, routeOptions);
   registerAnalysisRoutes(app, routeOptions);
   registerSecurityRoutes(app, routeOptions);
   registerSyncRoutes(app, routeOptions);

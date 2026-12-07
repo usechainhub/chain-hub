@@ -143,3 +143,36 @@ export async function ghAuthToken(): Promise<string | null> {
 export async function ghSetupGit(): Promise<void> {
   await tryExec("gh", ["auth", "setup-git"]);
 }
+
+// --- Pull request state (contributions) ------------------------------------
+
+export type PullRequestState = "open" | "merged" | "closed";
+
+type PullPayload = {
+  state?: string;
+  merged_at?: string | null;
+};
+
+/**
+ * The state of one pull request: open, merged, or closed-without-merge
+ * (`merged_at` decides — GitHub reports merged PRs as "closed").
+ * Null when the PR does not exist (deleted repo, moved history).
+ */
+export async function getPullRequestState(
+  token: string,
+  ownerRepo: string,
+  number: number
+): Promise<PullRequestState | null> {
+  const response = await githubFetch(token, `/repos/${ownerRepo}/pulls/${number}`);
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new InvalidInputError(`GitHub PR lookup failed: ${await readError(response)}`);
+  }
+  const payload = (await response.json()) as PullPayload;
+  if (payload.merged_at) {
+    return "merged";
+  }
+  return payload.state === "open" ? "open" : "closed";
+}

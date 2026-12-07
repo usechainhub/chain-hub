@@ -1,6 +1,5 @@
 import * as React from "react"
-import { mergeProps } from "@base-ui/react/merge-props"
-import { useRender } from "@base-ui/react/use-render"
+import { mergeProps, useRender } from "@/lib/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -49,6 +48,112 @@ function useSidebar() {
   }
 
   return context
+}
+
+// One shared highlight glides to the row under the pointer or keyboard
+// focus instead of every row fading its own fill; styles.css owns the
+// look (.sidebar-glide). Rows are [data-glide-row] composites first, then
+// menu (sub) buttons. Touch devices get nothing to move.
+function useSidebarGlide(host: HTMLElement | null) {
+  React.useEffect(() => {
+    const glide = host?.querySelector<HTMLElement>('[data-slot="sidebar-glide"]')
+    if (!host || !glide || !window.matchMedia("(hover: hover)").matches) {
+      return
+    }
+
+    let row: HTMLElement | null = null
+    let watched: HTMLElement | null = null
+    let shown = false
+
+    const hide = () => {
+      shown = false
+      row = null
+      if (watched) {
+        observer.unobserve(watched)
+        watched = null
+      }
+      glide.removeAttribute("data-visible")
+    }
+
+    const place = (next: HTMLElement) => {
+      const rect = next.getBoundingClientRect()
+      // A row that left the layout (collapsed group, closed sheet) has
+      // nothing to mark.
+      if (!rect.width || !rect.height) {
+        hide()
+        return
+      }
+      const origin = host.getBoundingClientRect()
+      // The first placement only fades in — sliding in from the corner
+      // would read as a glitch; every move after that glides.
+      if (!shown) glide.style.transition = "opacity 150ms"
+      glide.style.translate = `${rect.left - origin.left}px ${rect.top - origin.top}px`
+      glide.style.inlineSize = `${rect.width}px`
+      glide.style.blockSize = `${rect.height}px`
+      glide.style.borderRadius = getComputedStyle(next).borderRadius
+      row = next
+      // Composite rows (the Library collapsible) resize without the host
+      // resizing — watch the row itself so the glide grows along.
+      if (watched !== next) {
+        if (watched) observer.unobserve(watched)
+        observer.observe(next)
+        watched = next
+      }
+      if (!shown) {
+        void glide.offsetWidth
+        glide.style.transition = ""
+        shown = true
+      }
+      glide.setAttribute("data-visible", "")
+    }
+
+    const findRow = (target: EventTarget | null): HTMLElement | null => {
+      if (!(target instanceof Element) || !host.contains(target)) return null
+      return (
+        target.closest<HTMLElement>("[data-glide-row]") ??
+        target.closest<HTMLElement>(
+          "[data-sidebar='menu-button'], [data-sidebar='menu-sub-button']"
+        )
+      )
+    }
+
+    const over = (event: Event) => {
+      const next = findRow(event.target)
+      if (next) place(next)
+    }
+    const out = (event: Event) => {
+      const related = (event as FocusEvent).relatedTarget
+      if (!(related instanceof Node) || !host.contains(related)) hide()
+    }
+    // Rows move under a resting pointer when the content scrolls or a
+    // group toggles: re-measure the current row.
+    const replace = () => {
+      if (row) place(row)
+    }
+    const observer = new ResizeObserver(replace)
+    observer.observe(host)
+
+    host.addEventListener("pointerover", over)
+    host.addEventListener("focusin", over)
+    host.addEventListener("pointerleave", hide)
+    host.addEventListener("focusout", out)
+    host.addEventListener("scroll", replace, true)
+    return () => {
+      observer.disconnect()
+      host.removeEventListener("pointerover", over)
+      host.removeEventListener("focusin", over)
+      host.removeEventListener("pointerleave", hide)
+      host.removeEventListener("focusout", out)
+      host.removeEventListener("scroll", replace, true)
+      hide()
+    }
+  }, [host])
+}
+
+function SidebarGlide() {
+  return (
+    <span data-slot="sidebar-glide" className="sidebar-glide" aria-hidden="true" />
+  )
 }
 
 function SidebarProvider({
@@ -161,18 +266,22 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const [glideHost, setGlideHost] = React.useState<HTMLElement | null>(null)
+  useSidebarGlide(glideHost)
 
   if (collapsible === "none") {
     return (
       <div
+        ref={setGlideHost}
         data-slot="sidebar"
         className={cn(
-          "flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground",
+          "relative isolate flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground",
           className
         )}
         {...props}
       >
         {children}
+        <SidebarGlide />
       </div>
     )
   }
@@ -197,7 +306,11 @@ function Sidebar({
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          {/* The glide rides along on narrow hover-capable windows too. */}
+          <div ref={setGlideHost} className="relative isolate flex h-full w-full flex-col">
+            {children}
+            <SidebarGlide />
+          </div>
         </SheetContent>
       </Sheet>
     )
@@ -238,11 +351,13 @@ function Sidebar({
         {...props}
       >
         <div
+          ref={setGlideHost}
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-2xl group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="relative isolate flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-2xl group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
+          <SidebarGlide />
         </div>
       </div>
     </div>
@@ -485,13 +600,13 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-xl px-3 py-2 text-left text-sm ring-sidebar-ring outline-hidden transition-colors group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-2! group-data-[collapsible=icon]:[&>:not(:first-child)]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-xl px-3 py-2 text-left text-sm ring-sidebar-ring outline-hidden transition-colors group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-2! group-data-[collapsible=icon]:[&>:not(:first-child)]:hidden hover:text-sidebar-accent-foreground focus-visible:ring-2 active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {
-        default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+        default: "hover:text-sidebar-accent-foreground",
         outline:
-          "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
+          "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
       },
       size: {
         default: "h-9 text-sm",
@@ -689,7 +804,7 @@ function SidebarMenuSubButton({
     props: mergeProps<"a">(
       {
         className: cn(
-          "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-xl px-3 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+          "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-xl px-3 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:text-sidebar-accent-foreground focus-visible:ring-2 active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
           className
         ),
       },

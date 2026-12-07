@@ -1,4 +1,6 @@
-import { Separator as SeparatorPrimitive } from "@base-ui/react/separator"
+"use client"
+
+import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -6,11 +8,16 @@ function Separator({
   className,
   orientation = "horizontal",
   ...props
-}: SeparatorPrimitive.Props) {
+}: React.ComponentProps<"div"> & {
+  orientation?: "horizontal" | "vertical"
+}) {
   return (
-    <SeparatorPrimitive
+    <div
+      aria-orientation={orientation}
+      data-horizontal={orientation === "horizontal" ? "" : undefined}
       data-slot="separator"
-      orientation={orientation}
+      data-vertical={orientation === "vertical" ? "" : undefined}
+      role="separator"
       className={cn(
         "ca-separator data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch",
         className

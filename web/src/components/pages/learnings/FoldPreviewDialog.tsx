@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { diffLines } from 'diff';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import type { FoldLearningsResult, FoldSkillOutcome, FoldSkillResult } from '@/types';
+import type { FoldSkillOutcome, FoldSkillResult } from '@/types';
 
 const OUTCOME_META: Record<FoldSkillOutcome, { label: string; variant: 'accent' | 'success' | 'warning' | 'destructive' | 'default'; hint: string }> = {
   applied: { label: 'Will be rewritten', variant: 'accent', hint: 'Apply writes the proposed SKILL.md in place.' },
@@ -22,7 +22,7 @@ const OUTCOME_META: Record<FoldSkillOutcome, { label: string; variant: 'accent' 
   'upstream-proposal': { label: 'Upstream-locked', variant: 'warning', hint: 'Apply records the rewrite as a proposal under memory/learnings/folds.' },
   'to-source': { label: 'Writes to source', variant: 'warning', hint: 'Apply writes back into the upstream path source.' },
   'findings-only': { label: 'Too large to rewrite', variant: 'warning', hint: 'Skill exceeds the AI improve limit; findings are kept as an artifact.' },
-  orphan: { label: 'Not in your hub', variant: 'default', hint: 'No skill exists for this slug — reports can only be marked addressed.' },
+  orphan: { label: 'Not in your hub', variant: 'default', hint: 'No skill exists for this slug. Reports can only be dismissed.' },
   failed: { label: 'Failed', variant: 'destructive', hint: '' }
 };
 
@@ -54,12 +54,14 @@ function FoldItem({
   item,
   done,
   applying,
+  applyingSkill,
   onApply,
   onMarkAddressed
 }: {
   item: FoldSkillResult;
   done: boolean;
   applying: boolean;
+  applyingSkill: string | null;
   onApply: (skill: string) => void;
   onMarkAddressed: (skill: string) => void;
 }) {
@@ -89,15 +91,26 @@ function FoldItem({
           ) : null}
           {item.outcome === 'orphan' && !done ? (
             <Button disabled={applying} onClick={() => onMarkAddressed(item.skill)} size="sm" variant="ghost">
-              Mark addressed
+              Dismiss
             </Button>
           ) : null}
           {canApply ? (
-            <Button disabled={applying} onClick={() => onApply(item.skill)} size="sm" variant="secondary">
+            <Button
+              disabled={applying}
+              loading={applying && applyingSkill === item.skill}
+              onClick={() => onApply(item.skill)}
+              size="sm"
+              variant="secondary"
+            >
               Apply
             </Button>
           ) : null}
-          {done ? <span className="text-xs font-medium text-success-foreground">Done</span> : null}
+          {done ? (
+            <span className="flex items-center gap-1 text-xs font-medium text-success-foreground">
+              <Check aria-hidden className="size-3.5 animate-[icon-in_200ms_ease-out]" />
+              Done
+            </span>
+          ) : null}
         </div>
       </div>
       {meta.hint && !done ? <p className="text-xs text-muted-foreground">{meta.hint}</p> : null}
@@ -105,8 +118,8 @@ function FoldItem({
       {item.findings.length > 0 ? (
         <ul className="grid gap-0.5">
           {item.findings.map((finding, index) => (
-            <li className="text-xs leading-5 text-muted-foreground" key={index}>
-              <span className="font-mono text-2xs text-foreground">[{finding.severity}]</span>{' '}
+            <li className="text-xs leading-5 text-foreground" key={index}>
+              <span className="font-mono text-2xs text-muted-foreground">[{finding.severity}]</span>{' '}
               {finding.title}: {finding.detail}
             </li>
           ))}
@@ -120,41 +133,50 @@ function FoldItem({
 export function FoldPreviewDialog({
   open,
   onOpenChange,
-  preview,
+  results,
+  pendingSkills = [],
+  running = false,
   doneSkills,
   applying,
+  applyingSkill,
   onApplySkill,
   onApplyAll,
   onMarkAddressed
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  preview: FoldLearningsResult | null;
+  results: FoldSkillResult[];
+  /** Skills whose preview is still running; rendered as progress rows. */
+  pendingSkills?: string[];
+  /** True while previews are still landing; Apply all waits for the full set. */
+  running?: boolean;
   doneSkills: ReadonlySet<string>;
   applying: boolean;
+  applyingSkill: string | null;
   onApplySkill: (skill: string) => void;
   onApplyAll: () => void;
   onMarkAddressed: (skill: string) => void;
 }) {
-  const remaining = (preview?.results ?? []).filter((item) => !doneSkills.has(item.skill));
+  const remaining = results.filter((item) => !doneSkills.has(item.skill));
   const applyable = remaining.filter((item) => item.outcome !== 'orphan' && item.outcome !== 'failed');
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Fold field reports into skills</DialogTitle>
+          <DialogTitle>Apply learnings to skills</DialogTitle>
           <DialogDescription>
-            Dry-run preview; nothing is written yet. Apply rewrites the skill, records a fold artifact under
-            memory/learnings/folds, and marks the reports addressed.
+            Preview of the proposed rewrite per skill. Nothing is written yet. Applying updates the skill
+            and clears its open reports.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {preview && preview.results.length > 0 ? (
+          {results.length > 0 || pendingSkills.length > 0 ? (
             <ul className="grid gap-2">
-              {preview.results.map((item) => (
+              {results.map((item) => (
                 <FoldItem
                   applying={applying}
+                  applyingSkill={applyingSkill}
                   done={doneSkills.has(item.skill)}
                   item={item}
                   key={item.skill}
@@ -162,16 +184,32 @@ export function FoldPreviewDialog({
                   onMarkAddressed={onMarkAddressed}
                 />
               ))}
+              {pendingSkills.map((name) => (
+                <li
+                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-2.5"
+                  key={name}
+                >
+                  <LoaderCircle aria-hidden className="size-3.5 animate-spin text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={name}>
+                    {name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">Auditing…</span>
+                </li>
+              ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">No open field reports; nothing to fold.</p>
+            <p className="text-sm text-muted-foreground">No open field reports; nothing to apply.</p>
           )}
         </DialogBody>
         <DialogFooter>
           <Button onClick={() => onOpenChange(false)} variant="secondary">
             Close
           </Button>
-          <Button disabled={applyable.length === 0 || applying} loading={applying} onClick={onApplyAll}>
+          <Button
+            disabled={applyable.length === 0 || applying || running}
+            loading={applying}
+            onClick={onApplyAll}
+          >
             Apply all ({applyable.length})
           </Button>
         </DialogFooter>

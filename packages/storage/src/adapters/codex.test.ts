@@ -82,7 +82,44 @@ describe("codexAdapter.status", () => {
   it("reports rules as supported, everything else as unsupported", async () => {
     const homeDir = await makeTmpHome();
     const result = await codexAdapter.status(homeDir);
-    expect(result.supportedKinds).toEqual(["rules"]);
-    expect(result.unsupportedKinds).toEqual(["skills", "agents", "workflows", "prompts", "mcp", "hooks"]);
+    expect(result.supportedKinds).toEqual(["rules", "mcp"]);
+    expect(result.unsupportedKinds).toEqual(["skills", "agents", "workflows", "prompts", "hooks"]);
+  });
+});
+
+describe("codexAdapter mcp", () => {
+  const mcpAsset = (name: string): AssetDetail => ({
+    id: `mcp:${name}`,
+    kind: "mcp",
+    name,
+    relativePath: `mcp/${name}.md`,
+    updatedAt: new Date().toISOString(),
+    content: `---\nname: ${name}\nurl: "https://${name}.example.com/mcp"\nheaders: { Authorization: "Bearer tok" }\ntype: http\n---\n\nx.`
+  });
+
+  it("writes a marked [mcp_servers.<name>] table to config.toml", async () => {
+    const homeDir = await makeTmpHome();
+    await codexAdapter.writeAsset("/chain-home", homeDir, mcpAsset("demo"));
+
+    const raw = await fs.readFile(path.join(homeDir, ".codex", "config.toml"), "utf8");
+    expect(raw).toContain('[mcp_servers.demo]');
+    expect(raw).toContain('_chain_hub_source = "mcp/demo"');
+    expect(raw).toContain('url = "https://demo.example.com/mcp"');
+    expect(raw).toContain('http_headers = { Authorization = "Bearer tok" }');
+  });
+
+  it("resync drops stale managed tables, keeps foreign config and reports connected", async () => {
+    const homeDir = await makeTmpHome();
+    const configFile = path.join(homeDir, ".codex", "config.toml");
+    await fs.mkdir(path.dirname(configFile), { recursive: true });
+    await fs.writeFile(configFile, `model = "gpt-5"\n[mcp_servers.stale]\n_chain_hub_source = "mcp/stale"\n`, "utf8");
+
+    await codexAdapter.resync("/chain-home", homeDir, [mcpAsset("demo")]);
+
+    const raw = await fs.readFile(configFile, "utf8");
+    expect(raw).toContain('model = "gpt-5"');
+    expect(raw).not.toContain("stale");
+    expect(raw).toContain('[mcp_servers.demo]');
+    expect((await codexAdapter.status(homeDir)).connected).toBe(true);
   });
 });

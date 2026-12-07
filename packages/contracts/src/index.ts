@@ -9,3 +9,4 @@ export * from "./analysis.js";
 export * from "./errors.js";
 export * from "./security.js";
 export * from "./sync.js";
+export * from "./settings.js";

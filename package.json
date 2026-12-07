@@ -8,7 +8,10 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "turbo run dev --filter=@chain-hub/hub-web --filter=@chain-hub/server --filter=@chain-hub/contracts --filter=@chain-hub/domain --filter=@chain-hub/storage",
+    "dev": "bun ../../../scripts/dev-one.ts --name chain-hub --title \"Chain Hub\" --port 2342 --shift-port 4320 --url \"Dashboard|http://localhost:4320\" --url \"API|http://localhost:2342\" -- bunx turbo run dev --ui=stream --filter=@chain-hub/hub-web --filter=@chain-hub/server --filter=@chain-hub/contracts --filter=@chain-hub/domain --filter=@chain-hub/storage",
+    "build": "turbo run build --filter=@chain-hub/* --filter=@usechain/chain-hub",
+    "test": "turbo run test --filter=@chain-hub/* --filter=@usechain/chain-hub",
+    "typecheck": "turbo run typecheck --filter=@chain-hub/* --filter=@usechain/chain-hub",
     "hub": "turbo run build --filter=@chain-hub/* --filter=@usechain/chain-hub && node packages/cli/dist/index.js hub",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
@@ -16,17 +19,22 @@
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@types/node": "^24.19.2",
-    "@vitest/coverage-v8": "^5.0.5",
-    "eslint": "^9.39.5",
-    "eslint-plugin-react-hooks": "^5.2.0",
+    "@vitest/coverage-v8": "^5.1.0",
+    "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
     "globals": "^15.15.0",
     "turbo": "^2.11.10",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "catalog:"
   },
   "description": "Chain Hub — a local-first control plane for AI assistant skills, agents, workflows, rules and prompts. One hub folder, synced into Cursor, Claude Code, Windsurf, Zed and more.",
   "workspaces": [
     "packages/*",
     "web"
-  ]
+  ],
+  "catalog": {
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "typescript-eslint": "^8.72.1"
+  }
 }

@@ -44,6 +44,25 @@ async function postJson<T>(
   return { status: res.status, data: (await res.json()) as T };
 }
 
+async function putJson<T>(
+  app: ReturnType<typeof createServer>,
+  url: string,
+  body: unknown
+): Promise<{ status: number; data: T }> {
+  const res = await app.request(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return { status: res.status, data: (await res.json()) as T };
+}
+
+/** New hubs start with learnings disabled; tests exercising it opt in first. */
+async function enableLearnings(app: ReturnType<typeof createServer>): Promise<void> {
+  const { status } = await putJson(app, "/api/settings/hub", { learningsEnabled: true });
+  expect(status).toBe(200);
+}
+
 describe("GET /api/overview", () => {
   it("returns a valid overview", async () => {
     const hub = await makeTmpHub();
@@ -162,9 +181,29 @@ describe("Asset kind validation", () => {
 });
 
 describe("Learnings", () => {
+  it("GET /api/settings/hub reports the module disabled on a fresh hub", async () => {
+    const hub = await makeTmpHub();
+    const app = createServer({ chainHome: hub });
+    const settings = await getJson<{ learningsEnabled: boolean }>(app, "/api/settings/hub");
+    expect(settings.learningsEnabled).toBe(false);
+  });
+
+  it("POST /api/learnings/capture is rejected while learnings is disabled", async () => {
+    const hub = await makeTmpHub();
+    const app = createServer({ chainHome: hub });
+    const { status, data } = await postJson<{ error: string }>(app, "/api/learnings/capture", {
+      type: "note",
+      skill: "alpha",
+      summary: "blocked"
+    });
+    expect(status).toBe(409);
+    expect(data.error).toMatch(/disabled/i);
+  });
+
   it("POST /api/learnings/capture appends event", async () => {
     const hub = await makeTmpHub();
     const app = createServer({ chainHome: hub });
+    await enableLearnings(app);
     const { status, data } = await postJson<{ id: string; type: string; skill: string }>(
       app,
       "/api/learnings/capture",
@@ -179,6 +218,7 @@ describe("Learnings", () => {
   it("GET /api/learnings returns timeline with new event", async () => {
     const hub = await makeTmpHub();
     const app = createServer({ chainHome: hub });
+    await enableLearnings(app);
     await postJson(app, "/api/learnings/capture", { type: "note", skill: "alpha", summary: "a note" });
     await postJson(app, "/api/learnings/capture", { type: "correction", skill: "beta", summary: "a fix" });
 
@@ -197,6 +237,7 @@ describe("Learnings", () => {
   it("GET /api/learnings?limit=1&offset=0 paginates", async () => {
     const hub = await makeTmpHub();
     const app = createServer({ chainHome: hub });
+    await enableLearnings(app);
     for (let i = 0; i < 3; i++) {
       await postJson(app, "/api/learnings/capture", { type: "note", skill: `s${i}`, summary: `event ${i}` });
     }
@@ -211,6 +252,7 @@ describe("Learnings", () => {
   it("GET /api/learnings/reflect returns per-skill report", async () => {
     const hub = await makeTmpHub();
     const app = createServer({ chainHome: hub });
+    await enableLearnings(app);
     await postJson(app, "/api/learnings/capture", { type: "success", skill: "reflect-skill", summary: "win" });
     await postJson(app, "/api/learnings/capture", { type: "success", skill: "reflect-skill", summary: "win again" });
 
@@ -226,6 +268,7 @@ describe("Learnings", () => {
   it("POST /api/learnings/fold marks skill-less slugs as orphans without AI", async () => {
     const hub = await makeTmpHub();
     const app = createServer({ chainHome: hub });
+    await enableLearnings(app);
     await postJson(app, "/api/learnings/capture", { type: "failure", skill: "ghost", summary: "no such skill" });
 
     const { status, data } = await postJson<{ results: { skill: string; outcome: string }[] }>(

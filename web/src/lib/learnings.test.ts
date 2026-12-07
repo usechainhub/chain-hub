@@ -5,8 +5,7 @@ import {
   groupReflections,
   libraryCreateFromReportsLink,
   librarySkillLink,
-  selectOpenReports,
-  selectSkillsNeedingAttention
+  selectOpenReports
 } from "./learnings";
 
 function event(type: CaptureEvent["type"], summary: string): CaptureEvent {
@@ -32,59 +31,6 @@ function reflection(overrides: Partial<SkillReflection>): SkillReflection {
     ...overrides
   };
 }
-
-describe("selectSkillsNeedingAttention", () => {
-  it("keeps only skills with corrections or failures, most issues first", () => {
-    const result = selectSkillsNeedingAttention(
-      [
-        reflection({ skill: "clean", successCount: 5 }),
-        reflection({ skill: "one-issue", correctionCount: 1, openCorrectionCount: 1 }),
-        reflection({ skill: "three-issues", correctionCount: 2, failureCount: 1, openCorrectionCount: 2, openFailureCount: 1 })
-      ],
-      new Set(["three-issues"])
-    );
-
-    expect(result.map((item) => [item.skill, item.inHub])).toEqual([
-      ["three-issues", true],
-      ["one-issue", false]
-    ]);
-  });
-
-  it("picks the most recent correction or failure, skipping successes and notes", () => {
-    const [item] = selectSkillsNeedingAttention(
-      [
-        reflection({
-          skill: "api",
-          correctionCount: 1,
-          openCorrectionCount: 1,
-          recentEvents: [event("success", "won"), event("note", "noted"), event("correction", "fix route")]
-        })
-      ],
-      new Set()
-    );
-
-    expect(item?.latestIssue?.summary).toBe("fix route");
-  });
-
-  it("excludes skills whose issues are all marked addressed", () => {
-    const result = selectSkillsNeedingAttention(
-      [
-        reflection({
-          skill: "resolved",
-          correctionCount: 2,
-          failureCount: 1,
-          openCorrectionCount: 0,
-          openFailureCount: 0,
-          resolvedAt: "2026-09-02T00:00:00.000Z"
-        }),
-        reflection({ skill: "open", correctionCount: 1, openCorrectionCount: 1 })
-      ],
-      new Set()
-    );
-
-    expect(result.map((item) => item.skill)).toEqual(["open"]);
-  });
-});
 
 describe("selectOpenReports", () => {
   const timeline: CaptureEvent[] = [
@@ -124,7 +70,7 @@ describe("librarySkillLink", () => {
   });
 
   it("includes audit param when requested", () => {
-    expect(librarySkillLink("review-pr", { audit: true })).toBe("/library?kind=skills&asset=review-pr&audit=1");
+    expect(librarySkillLink("review-pr", { audit: true })).toBe("/library?kind=skills&asset=review-pr&audit=1&from=learnings");
   });
 });
 

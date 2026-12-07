@@ -194,6 +194,21 @@ describe('CatalogPage', () => {
     expect(within(panel).getByRole('button', { name: 'Install' })).toBeInTheDocument();
   });
 
+  it('dismisses the details panel via the close button and Escape', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<CatalogPage />, { route: '/catalog' });
+
+    await user.click(await screen.findByRole('button', { name: /Finding refactor/ }));
+    const panel = screen.getByRole('region', { name: 'Finding refactor details' });
+    await user.click(within(panel).getByRole('button', { name: 'Close details panel' }));
+    expect(screen.queryByRole('region', { name: 'Finding refactor details' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Finding refactor/ }));
+    expect(screen.getByRole('region', { name: 'Finding refactor details' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Finding refactor details' })).not.toBeInTheDocument();
+  });
+
   it('installs an entry on explicit click and shows it as installed', async () => {
     const user = userEvent.setup();
     const install = vi.spyOn(catalogApi, 'install').mockResolvedValue({

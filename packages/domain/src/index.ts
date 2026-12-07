@@ -12,7 +12,8 @@ import type {
   RenameAssetInput,
   ResolveConflictsInput,
   SyncConnectInput,
-  UpdateAiSettingsInput
+  UpdateAiSettingsInput,
+  UpdateHubSettingsInput
 } from "@chain-hub/contracts";
 import {
   assertSafeAssetKind,
@@ -46,6 +47,7 @@ import {
   listSkillFiles,
   readAiConfig,
   readAiSecrets,
+  readHubSettings,
   readSkillFile,
   removeSecurityScan,
   renameAsset,
@@ -54,14 +56,20 @@ import {
   resolveSyncConflicts,
   syncNow,
   setupIntegrations,
+  teardownIntegrations,
+  retryEditorSync,
   syncAssetToEditors,
+  withBulkSyncPending,
+  withEditorSyncPending,
   updateAiSettings,
   updateAsset,
+  updateHubSettings as updateStoredHubSettings,
   validateHub
 } from "@chain-hub/storage";
 
 import { auditExistingAsset, classifyExistingAsset, generateAssetDraft, improveExistingAsset } from "./ai-providers.js";
 import { AUDIT_LEARNINGS_LIMIT } from "./learn-fold.js";
+import { assertLearningsEnabled } from "./learnings-guard.js";
 import { buildSecurityExtraScanner } from "./security.js";
 
 export { buildSecurityExtraScanner, rescanHubAssets } from "./security.js";
@@ -114,20 +122,26 @@ export async function getLibraryAsset(chainHome: string | undefined, kind: Asset
 }
 
 export async function createLibraryAsset(chainHome: string | undefined, input: CreateAssetInput) {
-  const asset = await createAsset(chainHome, input);
-  await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
-  return asset;
+  return withEditorSyncPending(chainHome, [{ kind: input.kind, name: input.name }], async () => {
+    const asset = await createAsset(chainHome, input);
+    await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
+    return asset;
+  });
 }
 
 export async function updateLibraryAsset(chainHome: string | undefined, kind: AssetKind, name: string, content: string) {
-  const asset = await updateAsset(chainHome, kind, name, content);
-  await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
-  return asset;
+  return withEditorSyncPending(chainHome, [{ kind, name }], async () => {
+    const asset = await updateAsset(chainHome, kind, name, content);
+    await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
+    return asset;
+  });
 }
 
 export async function deleteLibraryAsset(chainHome: string | undefined, kind: AssetKind, name: string) {
-  await deleteAsset(chainHome, kind, name);
-  await syncAssetToEditors(chainHome, kind, name, null);
+  await withEditorSyncPending(chainHome, [{ kind, name }], async () => {
+    await deleteAsset(chainHome, kind, name);
+    await syncAssetToEditors(chainHome, kind, name, null);
+  });
 }
 
 export async function getSkillFiles(chainHome: string | undefined, name: string) {
@@ -144,10 +158,13 @@ export async function renameLibraryAsset(
   name: string,
   input: RenameAssetInput
 ) {
-  await syncAssetToEditors(chainHome, kind, name, null);
-  const asset = await renameAsset(chainHome, kind, name, input.name);
-  await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
-  return asset;
+  return withEditorSyncPending(chainHome, [{ kind, name }, { kind, name: input.name }], async () => {
+    // Hub first: a rejected change must leave the editor copy in place.
+    const asset = await renameAsset(chainHome, kind, name, input.name);
+    await syncAssetToEditors(chainHome, kind, name, null);
+    await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
+    return asset;
+  });
 }
 
 export async function convertLibraryAssetKind(
@@ -156,10 +173,13 @@ export async function convertLibraryAssetKind(
   name: string,
   input: ConvertAssetInput
 ) {
-  await syncAssetToEditors(chainHome, kind, name, null);
-  const asset = await convertAssetKind(chainHome, kind, name, input.toKind, input.name);
-  await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
-  return asset;
+  return withEditorSyncPending(chainHome, [{ kind, name }, { kind: input.toKind, name: input.name ?? name }], async () => {
+    // Hub first: a rejected change must leave the editor copy in place.
+    const asset = await convertAssetKind(chainHome, kind, name, input.toKind, input.name);
+    await syncAssetToEditors(chainHome, kind, name, null);
+    await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
+    return asset;
+  });
 }
 
 export async function discoverLibraryAssets(chainHome?: string) {
@@ -168,9 +188,11 @@ export async function discoverLibraryAssets(chainHome?: string) {
 
 export async function importLibraryAsset(chainHome: string | undefined, input: ImportAssetInput) {
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const asset = await importDiscoveredAsset(chainHome, input, { extraScanner });
-  await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
-  return asset;
+  return withBulkSyncPending(chainHome, async () => {
+    const asset = await importDiscoveredAsset(chainHome, input, { extraScanner });
+    await syncAssetToEditors(chainHome, asset.kind, asset.name, asset);
+    return asset;
+  });
 }
 
 export async function getIntegrationStatus(chainHome?: string) {
@@ -211,6 +233,14 @@ export async function connectEditors(chainHome?: string) {
   return setupIntegrations(chainHome);
 }
 
+export async function retryHubEditorSync(chainHome?: string) {
+  return retryEditorSync(chainHome);
+}
+
+export async function teardownHubIntegrations(chainHome?: string) {
+  return teardownIntegrations(chainHome);
+}
+
 export async function validateChainHub(chainHome?: string) {
   return validateHub(chainHome);
 }
@@ -236,6 +266,7 @@ export async function removeHubSecurityScan(chainHome: string | undefined, kind:
 }
 
 export async function captureHubEvent(chainHome: string | undefined, input: CaptureInput) {
+  await assertLearningsEnabled(chainHome);
   return captureEvent(chainHome, input);
 }
 
@@ -248,6 +279,7 @@ export async function getHubReflectionReport(chainHome?: string) {
 }
 
 export async function resolveHubSkillLearnings(chainHome: string | undefined, skill: string) {
+  await assertLearningsEnabled(chainHome);
   return resolveSkillLearnings(chainHome, skill);
 }
 
@@ -261,6 +293,21 @@ export async function listHubFoldArtifacts(chainHome?: string) {
 
 export async function getHubFoldArtifact(chainHome: string | undefined, date: string, skill: string) {
   return readFoldArtifact(chainHome, date, skill);
+}
+
+export {
+  getHubContribution,
+  listHubContributions,
+  refreshHubContributions,
+  recordHubContributionPr
+} from "./contributions.js";
+
+export async function getHubSettings(chainHome?: string) {
+  return readHubSettings(chainHome);
+}
+
+export async function updateHubSettings(chainHome: string | undefined, input: UpdateHubSettingsInput) {
+  return updateStoredHubSettings(chainHome, input);
 }
 
 export async function getHubAiSettings(chainHome?: string) {
@@ -301,8 +348,11 @@ export async function auditHubAsset(chainHome: string | undefined, input: AuditA
     input.content?.trim() ||
     (await getAsset(chainHome, input.kind, input.name)).content;
   // Learning events are captured per skill slug, so only skills receive field reports.
+  const learningsEnabled = (await readHubSettings(chainHome)).learningsEnabled;
   const learnings =
-    input.kind === "skills" ? await getSkillLearnings(chainHome, input.name, AUDIT_LEARNINGS_LIMIT) : undefined;
+    input.kind === "skills" && learningsEnabled
+      ? await getSkillLearnings(chainHome, input.name, AUDIT_LEARNINGS_LIMIT)
+      : undefined;
   const result = await auditExistingAsset({
     config,
     secrets,

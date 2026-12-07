@@ -1,4 +1,5 @@
-import { RefreshCw, Search } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ListFilter, RefreshCw, Search } from 'lucide-react';
 import { catalogCategories } from '@chain-hub/contracts';
 
 import { Badge } from '@/components/ui/badge';
@@ -56,6 +57,55 @@ export function CatalogToolbar({
   onSearchQueryChange,
   onRefresh
 }: CatalogToolbarProps) {
+  const secondaryFilterCount =
+    Number(category !== '__all__') + Number(tag !== '__all__') + Number(sort !== 'relevance');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const secondarySelects = (
+    <>
+      <Select
+        aria-label="Filter by category"
+        className={cn('shrink-0', isCompact ? 'w-full sm:w-48' : 'w-full sm:w-48')}
+        onChange={(event) => onCategoryChange(parseCatalogCategoryParam(event.target.value))}
+        value={category}
+      >
+        <option value="__all__">All categories</option>
+        {catalogCategories.map((value) => (
+          <option key={value} value={value}>
+            {CATALOG_CATEGORY_LABELS[value]}
+          </option>
+        ))}
+      </Select>
+
+      <Select
+        aria-label="Filter by tag"
+        className={cn('shrink-0', isCompact ? 'w-full sm:w-44' : 'w-full sm:w-44')}
+        onChange={(event) => onTagChange(event.target.value || '__all__')}
+        value={tag}
+      >
+        <option value="__all__">All tags</option>
+        {tags.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </Select>
+
+      <Select
+        aria-label="Sort catalog"
+        className={cn('shrink-0', isCompact ? 'w-full sm:w-44' : 'w-full sm:w-44')}
+        onChange={(event) => onSortChange(parseCatalogSortParam(event.target.value))}
+        value={sort}
+      >
+        {catalogSorts.map((value) => (
+          <option key={value} value={value}>
+            {CATALOG_SORT_LABELS[value]}
+          </option>
+        ))}
+      </Select>
+    </>
+  );
+
   return (
     <div className="grid min-w-0 shrink-0 gap-3 pb-4">
       <div className="flex min-w-0 items-center justify-between gap-3">
@@ -110,48 +160,41 @@ export function CatalogToolbar({
             </TabsList>
           </Tabs>
 
-          <Select
-            aria-label="Filter by category"
-            className={cn('shrink-0', isCompact ? 'w-full' : 'w-full sm:w-48')}
-            onChange={(event) => onCategoryChange(parseCatalogCategoryParam(event.target.value))}
-            value={category}
-          >
-            <option value="__all__">All categories</option>
-            {catalogCategories.map((value) => (
-              <option key={value} value={value}>
-                {CATALOG_CATEGORY_LABELS[value]}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            aria-label="Filter by tag"
-            className={cn('shrink-0', isCompact ? 'w-full' : 'w-full sm:w-44')}
-            onChange={(event) => onTagChange(event.target.value || '__all__')}
-            value={tag}
-          >
-            <option value="__all__">All tags</option>
-            {tags.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            aria-label="Sort catalog"
-            className={cn('shrink-0', isCompact ? 'w-full' : 'w-full sm:w-44')}
-            onChange={(event) => onSortChange(parseCatalogSortParam(event.target.value))}
-            value={sort}
-          >
-            {catalogSorts.map((value) => (
-              <option key={value} value={value}>
-                {CATALOG_SORT_LABELS[value]}
-              </option>
-            ))}
-          </Select>
+          {isCompact ? (
+            <Button
+              aria-expanded={filtersOpen}
+              className={cn(
+                'h-9 gap-1.5 px-2.5 text-xs',
+                filtersOpen || secondaryFilterCount > 0
+                  ? 'text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+              onClick={() => setFiltersOpen((open) => !open)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <ListFilter className="size-3.5" />
+              Filters
+              {secondaryFilterCount > 0 ? (
+                <Badge className="px-1.5 py-0" variant="accent">
+                  {secondaryFilterCount}
+                </Badge>
+              ) : null}
+              <ChevronDown
+                aria-hidden
+                className={cn('size-3.5 transition-transform', filtersOpen && 'rotate-180')}
+              />
+            </Button>
+          ) : (
+            secondarySelects
+          )}
         </div>
       </div>
+
+      {isCompact && filtersOpen ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">{secondarySelects}</div>
+      ) : null}
     </div>
   );
 }

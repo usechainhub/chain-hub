@@ -38,7 +38,15 @@ export function IntegrationsPage() {
 
   if (integrations.isError) {
     return (
-      <EmptyState description="Integration status is temporarily unavailable." title="Unable to load integrations" />
+      <EmptyState
+        action={
+          <Button onClick={() => void integrations.refetch()} size="sm" variant="secondary">
+            Retry
+          </Button>
+        }
+        description="Integration status is temporarily unavailable."
+        title="Unable to load integrations"
+      />
     );
   }
 
@@ -54,7 +62,7 @@ export function IntegrationsPage() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">Linked editors</h2>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Integrations</h1>
             <Badge variant="default">
               {connectedCount}/{installed.length}
             </Badge>
@@ -71,10 +79,7 @@ export function IntegrationsPage() {
       <ul className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         {integrations.data.map((integration) => (
           <li
-            className={cn(
-              'grid gap-3 border-b border-border p-4 last:border-b-0',
-              'sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start'
-            )}
+            className={cn('grid gap-3 border-b border-border p-4 last:border-b-0')}
             key={integration.id}
           >
             <div className="grid min-w-0 gap-2">
@@ -108,7 +113,7 @@ export function IntegrationsPage() {
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {integration.supportedKinds.map((kind) => (
-                  <Badge key={kind} variant="accent">
+                  <Badge key={kind} variant="default">
                     {kind}
                   </Badge>
                 ))}

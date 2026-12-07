@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { healthApi, libraryApi, securityApi } from '@/lib/api';
+import { healthApi, integrationsApi, libraryApi, securityApi } from '@/lib/api';
 import { makeHealth, makeSubsystem, renderWithProviders } from '@/test/render';
 import type { HubIssue } from '@/types';
 
@@ -151,6 +151,40 @@ describe('HealthPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Remove record' }));
 
     expect(remove).toHaveBeenCalledWith('skills', 'ghost');
+  });
+
+  it('retries unfinished editor updates from the issue card', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(healthApi, 'get').mockResolvedValue(
+      makeHealth({
+        status: 'error',
+        issueCount: 1,
+        subsystems: [
+          makeSubsystem({
+            id: 'editors',
+            label: 'Editors',
+            status: 'error',
+            issues: [
+              makeIssue({
+                id: 'editor-sync:cursor:rules/style',
+                severity: 'error',
+                kind: 'editor-sync',
+                title: 'Cursor is out of date for rules/style',
+                assetKind: 'rules',
+                assetName: 'style',
+                actions: ['retry-editor-sync']
+              })
+            ]
+          })
+        ]
+      })
+    );
+    const retry = vi.spyOn(integrationsApi, 'retrySync').mockResolvedValue({ remaining: 0 });
+    renderWithProviders(<HealthPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Retry editor update' }));
+
+    expect(retry).toHaveBeenCalledOnce();
   });
 
   it('explains when the health report cannot load', async () => {

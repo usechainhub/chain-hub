@@ -8,20 +8,27 @@ import { libraryCreateFromReportsLink, librarySkillLink } from '@/lib/learnings'
 import { cn } from '@/lib/utils';
 import type { CaptureEvent, SkillReflection } from '@/types';
 import { openItemsLabel, TREND_BADGE } from './learnings-meta';
-import { useResolveSkill } from './use-resolve-skill';
 
 export function SkillReflectionCard({
   skill,
   inHub,
-  openReports
+  openReports,
+  pendingCount,
+  onDismiss,
+  dismissing,
+  onReview,
+  reviewing
 }: {
   skill: SkillReflection;
   inHub: boolean;
   openReports: CaptureEvent[];
+  pendingCount: number;
+  onDismiss: () => void;
+  dismissing: boolean;
+  onReview: () => void;
+  reviewing: boolean;
 }) {
-  const resolve = useResolveSkill();
   const trend = TREND_BADGE[skill.trend];
-  const pendingCount = skill.openCorrectionCount + skill.openFailureCount + skill.openNoteCount;
   const showAction = pendingCount > 0;
   const openLabel = openItemsLabel({
     correctionCount: skill.openCorrectionCount,
@@ -29,8 +36,8 @@ export function SkillReflectionCard({
     noteCount: skill.openNoteCount
   });
   const actionText = inHub
-    ? `${openLabel} open. The next audit folds them into the skill, or mark them addressed once handled.`
-    : `${openLabel} open, but no skill named "${skill.skill}" exists in the hub. Create it to fold the reports in, or mark them addressed.`;
+    ? `${openLabel} open. Review applies the findings to the skill; dismiss clears them once handled.`
+    : `${openLabel} open, but no skill named "${skill.skill}" exists in the hub. Create it to apply the reports, or dismiss them.`;
 
   return (
     <Card>
@@ -38,8 +45,13 @@ export function SkillReflectionCard({
         <div className="grid gap-1">
           <CardTitle>{skill.skill}</CardTitle>
           <p className="text-xs text-muted-foreground">
-            {skill.totalEvents} event{skill.totalEvents === 1 ? '' : 's'}: {skill.successCount} success,{' '}
-            {skill.failureCount} failure, {skill.correctionCount} correction, {skill.noteCount} note
+            {[
+              `${skill.successCount} success${skill.successCount === 1 ? '' : 'es'}`,
+              `${skill.failureCount} failure${skill.failureCount === 1 ? '' : 's'}`,
+              `${skill.correctionCount} correction${skill.correctionCount === 1 ? '' : 's'}`,
+              `${skill.noteCount} note${skill.noteCount === 1 ? '' : 's'}`
+            ].join(', ')}{' '}
+            captured over {skill.totalEvents} event{skill.totalEvents === 1 ? '' : 's'}
           </p>
         </div>
         <TooltipProvider>
@@ -56,8 +68,8 @@ export function SkillReflectionCard({
           {skill.recentEvents.length > 0 ? (
             <ul className="grid gap-1.5">
               {skill.recentEvents.map((event) => (
-                <li className="text-xs leading-5 text-muted-foreground" key={event.id}>
-                  <span className="font-mono text-2xs text-foreground">[{event.type}]</span>{' '}
+                <li className="text-xs leading-5 text-foreground" key={event.id}>
+                  <span className="font-mono text-2xs text-muted-foreground">[{event.type}]</span>{' '}
                   {event.summary}
                 </li>
               ))}
@@ -67,6 +79,11 @@ export function SkillReflectionCard({
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
               <p className="text-xs leading-5 text-pretty text-muted-foreground">{actionText}</p>
               <div className="flex shrink-0 items-center gap-2">
+                {inHub ? (
+                  <Button loading={reviewing} onClick={onReview} size="sm">
+                    Review &amp; apply
+                  </Button>
+                ) : null}
                 {inHub ? (
                   <Link
                     className={buttonVariants({ size: 'sm', variant: 'secondary' })}
@@ -82,14 +99,8 @@ export function SkillReflectionCard({
                     Create skill
                   </Link>
                 )}
-                <Button
-                  disabled={resolve.isPending}
-                  loading={resolve.isPending}
-                  onClick={() => resolve.mutate(skill.skill)}
-                  size="sm"
-                  variant="ghost"
-                >
-                  Mark addressed
+                <Button disabled={dismissing} onClick={onDismiss} size="sm" variant="ghost">
+                  {dismissing ? 'Dismissing…' : 'Dismiss'}
                 </Button>
               </div>
             </div>

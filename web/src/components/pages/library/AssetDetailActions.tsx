@@ -120,7 +120,13 @@ export function AssetDetailActions({
         <ListChecks className="size-4" />
         {isAuditing ? 'Auditing…' : 'Audit'}
       </Button>
-      <Button className="w-fit" loading={isDeleting} onClick={onRequestDelete} variant="secondary">
+      <span aria-hidden className="mx-1 hidden h-4 w-px bg-border sm:block" />
+      <Button
+        className="w-fit text-destructive hover:text-destructive"
+        loading={isDeleting}
+        onClick={onRequestDelete}
+        variant="ghost"
+      >
         <Trash2 className="size-4" />
         {isDeleting ? 'Deleting…' : 'Delete asset'}
       </Button>

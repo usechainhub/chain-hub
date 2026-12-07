@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.2.0](https://github.com/usechainhub/chain-hub/releases/tag/chain-hub-v1.2.0) (2026-12-09)
+
+
+### Features
+
+* **cli:** add `chain uninstall` command with editor teardown (3d2b9fb8)
+* **cli:** add `chain skill unlink` to detach upstream-tracked installs, with a Library provenance card (f7e81175)
+* **hub-web:** rework Learnings into a single review queue with per-skill review & apply, streamed bulk fold previews and tightened copy (a99f2304, a5630980, 3a11ee39, 8a55d2d3, 2ec005de)
+* **hub-web:** surface upstream contributions and PR state on Learnings; deep-link prepared contributions to the GitHub PR form; issue-first contributions show as awaiting maintainer (f109a414, 7f6af66c, 881d90c2)
+* **hub-web:** trust-tiered needs-review automation (4141dfa6)
+* **hub-web:** library master-detail layout polish with a visible back-to-list affordance, sort and activity filters, and skill updates in a scrollable modal with search (de0e5d94, da455371, 5b5d7be5, 1f45a966)
+* **hub-web:** dismissable detail panels on desktop (0725eaad, 63e8d151)
+* **hub-web:** implement overview, health and library audit findings plus a phase 4-5 microinteraction pass (ba6f3352, 18bb480d)
+* **hub-web:** catalog, integrations and settings polish pass (37e1c3b7)
+* **hub-web:** own the UI kit behavior and drop `@base-ui/react` (05f5acdc)
+* **storage:** make the learnings module opt-in for new hubs (bd873b87)
+* **storage:** project mcp assets into all connected editors (a129adca)
+* **storage:** report and retry unfinished editor updates; cover installs and editor setup in sync recovery (2a95f06a, c0e7cabf)
+* **storage:** derive editor support from per-kind handlers (01481acf)
+* **server:** accept `*.localhost` and browser-extension origins in the request guard (245faf91, 4bdaddc3, 6c95f02f, 28716b79)
+* shift dev ports per worktree slot so parallel checkouts never collide (ba313217)
+
+
+### Bug Fixes
+
+* **server:** keep the sync marker when a change fails halfway so sync can resume (5238b412)
+* **cli,server:** stop the double build race and git test timeouts (56d4989b)
+* **storage:** keep editor copies when a rename or convert fails (09bb0a20)
+* **storage:** stop unknown asset kinds becoming Cursor rules (090157d6)
+* **storage:** treat hub-internal path installs as hub-owned, not upstream (06cd851b)
+* **hub-web:** harden UI accessibility, heading hierarchy and error recovery (b31271e2)
+* **hub-web:** submenu pointer grace, item registration, menu focus and collapsible animation fixes (41b3266d, e7396bac)
+* **cli:** make hub.test.ts worktree-port aware (f469488a)
+
+
+## [1.1.1](https://github.com/usechainhub/chain-hub/releases/tag/chain-hub-v1.1.1) (2026-11-13)
+
+
+### Bug Fixes
+
+* **cli:** stop caching the hub-web build and fix turbo filters after the npm scope rename (de108f9c)
+
+
+## [1.1.0](https://github.com/usechainhub/chain-hub/releases/tag/chain-hub-v1.1.0) (2026-11-13)
+
+
+### Miscellaneous
+
+* **cli:** publish the CLI as `@usechain/chain-hub` under the usechain org and normalize `repository.url` for npm (27100414, 5eb2add3)
+* **cli:** ship README and LICENSE in the npm package (c3c1fbf7)
+
+
 ## [1.0.0](https://github.com/martijnbokma/chain-hub/compare/chain-hub-v1.0.0-beta.1...chain-hub-v1.0.0) (2026-10-26)
 
 

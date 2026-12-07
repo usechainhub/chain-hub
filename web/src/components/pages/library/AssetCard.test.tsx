@@ -68,10 +68,10 @@ describe("AssetCard", () => {
 
   it("hides the updated-date paragraph in compact mode", () => {
     const { rerender } = render(<AssetCard asset={asset()} compact={false} onSelect={vi.fn()} selected={false} />);
-    expect(screen.getByText("Updated 1/1/2026")).toBeInTheDocument();
+    expect(screen.getByText("Updated 1 Jan 2026")).toBeInTheDocument();
 
     rerender(<AssetCard asset={asset()} compact onSelect={vi.fn()} selected={false} />);
-    expect(screen.queryByText("Updated 1/1/2026")).not.toBeInTheDocument();
+    expect(screen.queryByText("Updated 1 Jan 2026")).not.toBeInTheDocument();
   });
 
   it("calls onSelect when clicked", async () => {

@@ -1,9 +1,10 @@
 import { defineConfig } from "vitest/config";
 
-import { baseCoverage } from "../../vitest.shared";
+import { baseCoverage, TEST_TIMEOUT_MS } from "../../vitest.shared";
 
 export default defineConfig({
   test: {
+    testTimeout: TEST_TIMEOUT_MS,
     // Git-heavy integration tests (bare remotes, multi-clone syncs) exceed the
     // 5s default on slower CI runners.
     testTimeout: 30_000,

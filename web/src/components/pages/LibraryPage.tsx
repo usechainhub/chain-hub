@@ -1,4 +1,4 @@
-import { ArrowRight, Download, FolderTree } from 'lucide-react';
+import { ArrowRight, Download, FolderTree, X } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertIcon } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,13 @@ export function LibraryPage() {
     setSearchQuery,
     ownership,
     setOwnershipSynced,
+    sort,
+    setSortSynced,
+    status,
+    setStatusSynced,
+    time,
+    setTimeSynced,
+    resetFilters,
     filteredAssets,
     kindSections,
     skillUpdates,
@@ -46,6 +53,7 @@ export function LibraryPage() {
     editorContent,
     setEditorContent,
     autoAuditAsset,
+    fromLearningsAsset,
     kindAssessment,
     assetAudit,
     pendingAiEdit,
@@ -118,21 +126,28 @@ export function LibraryPage() {
       onDiscover={() => setDiscoverOpen(true)}
       onInstall={() => installFlow.setInstallOpen(true)}
       onOwnershipChange={setOwnershipSynced}
+      onResetFilters={resetFilters}
       onSearchQueryChange={setSearchQuery}
-      onUpdateSkills={() => updateSkills.mutate(undefined)}
+      onSortChange={setSortSynced}
+      onStatusChange={setStatusSynced}
+      onTimeChange={setTimeSynced}
       onUpdateSkill={(name) => updateSkills.mutate(name)}
+      onUpdateSkills={() => updateSkills.mutate(undefined)}
       onViewChange={setView}
       ownership={ownership}
       reviewOpenCount={analysisReport.data?.items.filter((item) => item.status === 'open').length ?? 0}
       searchQuery={searchQuery}
       skillUpdateItems={skillUpdateItems}
+      sort={sort}
+      status={status}
+      time={time}
       view={view}
     />
   );
 
   if (library.isLoading) {
     return (
-      <div className="flex h-[calc(100vh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100vh-3rem)]">
+      <div className="flex h-[calc(100dvh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100dvh-3rem)]">
         {listToolbar}
         <PageSkeleton className="min-h-0 flex-1" variant="workspace" />
       </div>
@@ -141,15 +156,23 @@ export function LibraryPage() {
 
   if (library.isError) {
     return (
-      <div className="flex h-[calc(100vh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100vh-3rem)]">
+      <div className="flex h-[calc(100dvh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100dvh-3rem)]">
         {listToolbar}
-        <EmptyState description="The library index is temporarily unavailable." title="Unable to load library" />
+        <EmptyState
+          action={
+            <Button onClick={() => void library.refetch()} size="sm" variant="secondary">
+              Retry
+            </Button>
+          }
+          description="The library index is temporarily unavailable."
+          title="Unable to load library"
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex h-[calc(100vh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100vh-3rem)]">
+    <div className="flex h-[calc(100dvh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100dvh-3rem)]">
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {hasAgentsDrift && agentsDrift ? (
           <div className="min-w-0 shrink-0 pb-3">
@@ -200,9 +223,17 @@ export function LibraryPage() {
               <>
                 {selected ? (
                   <div className="mb-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1.5 text-xs">
-                    <span className="truncate text-muted-foreground">
-                      Selected: <strong className="text-foreground">{selected.name}</strong>
-                    </span>
+                    <button
+                      className="group flex min-w-0 items-center gap-1.5 truncate rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => requestSelection(null)}
+                      title="Back to the full asset list"
+                      type="button"
+                    >
+                      <span className="truncate">
+                        Selected: <strong className="text-foreground group-hover:text-foreground">{selected.name}</strong>
+                      </span>
+                      <X aria-hidden className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+                    </button>
                     <Button
                       className="group h-6 shrink-0 gap-1 px-2 text-xs font-medium"
                       onClick={() => setMasterView('files')}
@@ -252,6 +283,7 @@ export function LibraryPage() {
                     <AssetList
                       filterKind={filterKind}
                       kindSections={kindSections}
+                      onResetFilters={resetFilters}
                       onSelect={(asset) => requestSelection({ kind: asset.kind as AssetKind, name: asset.name })}
                       selected={selected}
                       skillUpdates={skillUpdates}
@@ -264,10 +296,12 @@ export function LibraryPage() {
 
           {selected ? (
             <AssetDetailPanel
+              key={`${selected.kind}:${selected.name}`}
               activeFile={activeFile}
               assetAudit={assetAudit}
               author={selectedAsset.data?.author}
               editorContent={editorContent}
+              fromLearnings={fromLearningsAsset === selected.name}
               isAuditing={auditAsset.isPending || autoAuditAsset === selected.name}
               isConverting={convertKind.isPending}
               isDeleting={removeAsset.isPending}

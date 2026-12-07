@@ -1,10 +1,12 @@
-import { AlertTriangle, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
 
 import type { SecurityScanRecord } from '@chain-hub/contracts';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { formatRelativeTime } from '@/lib/format-time';
 
 import { ScanFindingsList } from './ScanFindings';
 
@@ -64,9 +66,9 @@ export function AssetSecurityCard({ scan, isRescanning, onRescan }: AssetSecurit
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">{meta.explanation}</p>
-        <p className="text-xs text-muted-foreground">
-          Scanned {new Date(scan.scannedAt).toLocaleString()},{' '}
-          {scan.engines.map((e) => (e === 'static' ? 'rules' : 'AI review')).join(' + ')}, {scan.context}
+        <p className="text-xs text-muted-foreground" title={new Date(scan.scannedAt).toLocaleString()}>
+          Scanned {formatRelativeTime(scan.scannedAt)} ·{' '}
+          {scan.engines.map((e) => (e === 'static' ? 'rules' : 'AI review')).join(' + ')} · {scan.context}
         </p>
         {scan.aiError ? (
           <p className="text-xs text-muted-foreground">
@@ -74,7 +76,18 @@ export function AssetSecurityCard({ scan, isRescanning, onRescan }: AssetSecurit
           </p>
         ) : null}
         {scan.findings.length > 0 ? (
-          <ScanFindingsList findings={scan.findings} />
+          <Collapsible>
+            <CollapsibleTrigger className="group flex w-fit items-center gap-1.5 rounded text-xs font-medium text-foreground transition-colors hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <ChevronDown
+                aria-hidden
+                className="size-3.5 text-muted-foreground transition-transform group-aria-expanded:rotate-180"
+              />
+              {scan.findings.length} {scan.findings.length === 1 ? 'finding' : 'findings'}
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pt-2">
+              <ScanFindingsList findings={scan.findings} />
+            </CollapsibleContent>
+          </Collapsible>
         ) : (
           <p className="text-xs text-muted-foreground">No suspicious behavior found by the rules engine.</p>
         )}

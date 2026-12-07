@@ -30,9 +30,9 @@ export function useFoldLearnings() {
   const queryClient = useQueryClient();
 
   const preview = useMutation({
-    mutationFn: () => learningsApi.fold({ dryRun: true }),
+    mutationFn: (input: FoldLearningsInput = {}) => learningsApi.fold({ ...input, dryRun: true }),
     onError: (error) => {
-      toast.error(errorMessage(error, 'Unable to preview the fold'));
+      toast.error(errorMessage(error, 'Unable to load the preview'));
     }
   });
 
@@ -43,15 +43,15 @@ export function useFoldLearnings() {
       // Folds rewrite SKILL.md files, so library lists and detail panels are stale too.
       void queryClient.invalidateQueries({ queryKey: queryKeys.library });
       if (result.results.length === 0) {
-        toast.success('Nothing to fold — no open field reports');
+        toast.success('Nothing to apply, no open field reports');
       } else if (result.results.every((item) => item.outcome === 'failed')) {
-        toast.error(result.results[0]?.error ?? 'Fold failed');
+        toast.error(result.results[0]?.error ?? 'Apply failed');
       } else {
-        toast.success(`Fold done · ${summarize(result)}`);
+        toast.success(`Applied · ${summarize(result)}`);
       }
     },
     onError: (error) => {
-      toast.error(errorMessage(error, 'Unable to fold learnings'));
+      toast.error(errorMessage(error, 'Unable to apply learnings'));
     }
   });
 

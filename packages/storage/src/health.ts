@@ -25,7 +25,8 @@ const ISSUE_SUBSYSTEM: Record<HubIssueKind, HealthSubsystemId> = {
   "skill-check": "skills",
   "skill-update": "skills",
   sync: "sync",
-  security: "security"
+  security: "security",
+  "editor-sync": "editors"
 };
 
 const SUBSYSTEM_ORDER: Array<{ id: HealthSubsystemId; label: string }> = [
@@ -151,7 +152,7 @@ export function buildHealthReport(inputs: HealthInputs): HealthReport {
     metrics: [
       { label: "Upstream skills", value: String(tracked.length) },
       { label: "Updates available", value: String(updatesAvailable) },
-      { label: "~/.agents drift", value: String(drift.missingCount) }
+      { label: "~/.agents not in Hub", value: String(drift.missingCount) }
     ],
     lastActivityAt: latestTimestamp(tracked.map(([, entry]) => entry.lastCheckedAt)),
     issues: skillsIssues
@@ -161,20 +162,24 @@ export function buildHealthReport(inputs: HealthInputs): HealthReport {
   const installed = integrations.filter((integration) => integration.installed);
   const connected = installed.filter((integration) => integration.connected);
   const unconnected = installed.filter((integration) => !integration.connected);
+  const editorIssues = issuesFor("editors");
   const editorsStatus: HealthStatus =
-    installed.length === 0 ? "inactive" : unconnected.length === 0 ? "healthy" : "warning";
+    issueStatus(editorIssues) ??
+    (installed.length === 0 ? "inactive" : unconnected.length === 0 ? "healthy" : "warning");
   const editors: HealthSubsystem = {
     id: "editors",
     label: "Editors",
     status: editorsStatus,
     summary:
-      installed.length === 0
+      editorIssues.length > 0
+        ? `${editorIssues.length} editor update${editorIssues.length === 1 ? "" : "s"} unfinished.`
+        : installed.length === 0
         ? "No supported editors found on this machine."
         : unconnected.length === 0
           ? `All ${installed.length} installed editor${installed.length === 1 ? "" : "s"} connected.`
           : `${unconnected.map((integration) => integration.label).join(", ")} installed but not connected.`,
     metrics: [{ label: "Connected", value: `${connected.length}/${installed.length} installed` }],
-    issues: issuesFor("editors")
+    issues: editorIssues
   };
 
   // --- Sync & backup -----------------------------------------------------------

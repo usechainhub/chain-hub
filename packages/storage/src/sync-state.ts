@@ -29,6 +29,7 @@ export const DEFAULT_REPO_NAME = "chain-hub-sync";
 const SYNC_DENYLIST: string[] = [
   "system/secrets.json",
   "system/sync-state.json",
+  "system/editor-sync.json",
   "logs/",
   "backups/",
 ];
@@ -36,6 +37,7 @@ const SYNC_DENYLIST: string[] = [
 const GITIGNORE_LINES = [
   "system/secrets.json",
   "system/sync-state.json",
+  "system/editor-sync.json",
   "logs/",
   "backups/",
   "node_modules/",

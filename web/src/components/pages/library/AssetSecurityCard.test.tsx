@@ -63,6 +63,7 @@ describe('AssetSecurityCard', () => {
       />
     );
     expect(screen.getByText('Blocked')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '1 finding' }));
     expect(screen.getByText('high')).toBeTruthy();
     expect(screen.getByText(/SKILL\.md:3/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Rescan/ }));
@@ -98,6 +99,7 @@ describe('AssetSecurityCard', () => {
         })}
       />
     );
+    fireEvent.click(screen.getByRole('button', { name: '2 findings' }));
     expect(screen.getByText('Runs programs or dynamic code')).toBeTruthy();
     expect(screen.getByText('Model-specific finding title')).toBeTruthy();
   });
@@ -121,6 +123,7 @@ describe('AssetSecurityCard', () => {
       />
     );
     expect(screen.queryByText('e.mjs')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '5 findings' }));
     fireEvent.click(screen.getByRole('button', { name: 'and 2 more' }));
     expect(screen.getByText('e.mjs', { exact: false })).toBeTruthy();
   });

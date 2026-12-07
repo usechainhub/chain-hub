@@ -40,6 +40,7 @@ export {
   readInstallLock,
   mutateInstallLock,
   installLockKey,
+  migrateHubInternalLockEntries,
   removeInstallLockEntry,
   type InstallLockFile
 } from "./install-lock.js";
@@ -82,10 +83,17 @@ export { projectSkillSidecars, removeEditorSkillDirectory } from "./adapters/ski
 export {
   getIntegrations,
   setupIntegrations,
+  teardownIntegrations,
+  retryEditorSync,
   syncAssetToEditors,
+  withBulkSyncPending,
+  withEditorSyncPending,
   discoverAssets,
-  importDiscoveredAsset
+  importDiscoveredAsset,
+  type TeardownReportEntry
 } from "./integrations.js";
+
+export { looksLikeHubDir, resolveHomeDir } from "./shared.js";
 
 export { getOverview, getSetupGuide, listHubIssues } from "./hub.js";
 
@@ -120,8 +128,19 @@ export {
 } from "./learnings.js";
 
 export {
+  contributionsDir,
+  listContributions,
+  readContribution,
+  writeContributionPrState
+} from "./contributions.js";
+
+export { ghAuthToken, getPullRequestState, type PullRequestState } from "./github.js";
+
+export {
   getAiSettingsPublic,
   updateAiSettings,
   readAiConfig,
   readAiSecrets
 } from "./ai-settings.js";
+
+export { readHubSettings, updateHubSettings } from "./hub-settings.js";

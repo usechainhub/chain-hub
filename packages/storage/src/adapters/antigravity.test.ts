@@ -161,8 +161,8 @@ describe("antigravityAdapter.status", () => {
     const homeDir = await makeTmpHome();
     const result = await antigravityAdapter.status(homeDir);
 
-    expect(result.supportedKinds).toEqual(["skills", "agents", "rules", "prompts", "workflows"]);
-    expect(result.unsupportedKinds).toEqual(["mcp", "hooks"]);
+    expect(result.supportedKinds).toEqual(["skills", "agents", "rules", "prompts", "workflows", "mcp"]);
+    expect(result.unsupportedKinds).toEqual(["hooks"]);
     expect(result.connected).toBe(false);
     expect(result.targetPaths).toContain(path.join(pluginDir(homeDir), "skills"));
   });
@@ -174,5 +174,39 @@ describe("antigravityAdapter.status", () => {
     const result = await antigravityAdapter.status(homeDir);
     expect(result.connected).toBe(true);
     expect(result.mode).toBe("managed");
+  });
+});
+
+describe("antigravityAdapter mcp", () => {
+  const mcpAsset = (name: string): AssetDetail => makeAsset({
+    id: `mcp:${name}`,
+    kind: "mcp",
+    name,
+    relativePath: `mcp/${name}.md`,
+    content: `---\nname: ${name}\nurl: "https://${name}.example.com/mcp"\nheaders: { Authorization: "Bearer tok" }\ntype: http\n---\n\nx.`
+  });
+
+  it("merges marked entries into the global ~/.gemini/config/mcp_config.json without touching the plugin", async () => {
+    const homeDir = await makeTmpHome();
+    await antigravityAdapter.writeAsset("/chain-home", homeDir, mcpAsset("demo"));
+
+    const config = JSON.parse(await fs.readFile(path.join(homeDir, ".gemini", "config", "mcp_config.json"), "utf8"));
+    expect(config.mcpServers.demo._chain_hub_source).toBe("mcp/demo");
+    expect(config.mcpServers.demo.url).toBe("https://demo.example.com/mcp");
+    expect(config.mcpServers.demo.serverUrl).toBe("https://demo.example.com/mcp");
+    // The global file needs no plugin manifest.
+    await expect(fs.access(path.join(pluginDir(homeDir), "plugin.json"))).rejects.toThrow();
+  });
+
+  it("resync claims same-named foreign entries in the global file", async () => {
+    const homeDir = await makeTmpHome();
+    const file = path.join(homeDir, ".gemini", "config", "mcp_config.json");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ mcpServers: { demo: { url: "https://demo.example.com/mcp" } } }), "utf8");
+
+    await antigravityAdapter.resync("/chain-home", homeDir, [mcpAsset("demo")]);
+
+    const config = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(config.mcpServers.demo._chain_hub_source).toBe("mcp/demo");
   });
 });

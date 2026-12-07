@@ -40,7 +40,8 @@ import {
   resolveChainHome,
   syncAssetToEditors,
   unlinkSkill,
-  updateSkillsFromLock
+  updateSkillsFromLock,
+  withBulkSyncPending
 } from "@chain-hub/storage";
 
 import { buildSecurityExtraScanner } from "./security.js";
@@ -76,9 +77,11 @@ export async function installLibrarySkill(
 ): Promise<InstallSkillResult> {
   const chainHome = await withInitializedHub(chainHomeInput);
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const result = await installSkillFromSource(chainHome, input, readSkillAsset, { extraScanner });
-  await syncAssetToEditors(chainHome, "skills", result.asset.name, result.asset);
-  return result;
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await installSkillFromSource(chainHome, input, readSkillAsset, { extraScanner });
+    await syncAssetToEditors(chainHome, "skills", result.asset.name, result.asset);
+    return result;
+  });
 }
 
 export async function installLibrarySkillBundle(
@@ -87,9 +90,11 @@ export async function installLibrarySkillBundle(
 ): Promise<InstallSkillResult> {
   const chainHome = await withInitializedHub(chainHomeInput);
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const result = await installSkillFromBundle(chainHome, input, readSkillAsset, { extraScanner });
-  await syncAssetToEditors(chainHome, "skills", result.asset.name, result.asset);
-  return result;
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await installSkillFromBundle(chainHome, input, readSkillAsset, { extraScanner });
+    await syncAssetToEditors(chainHome, "skills", result.asset.name, result.asset);
+    return result;
+  });
 }
 
 export async function installLibraryRepoBundle(
@@ -98,13 +103,15 @@ export async function installLibraryRepoBundle(
 ): Promise<InstallRepoBundleResult> {
   const chainHome = await withInitializedHub(chainHomeInput);
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const result = await installRepoBundle(chainHome, input, readSkillAsset, { extraScanner });
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await installRepoBundle(chainHome, input, readSkillAsset, { extraScanner });
 
-  for (const item of result.installed) {
-    const asset = await getAsset(chainHome, item.kind, item.name);
-    await syncAssetToEditors(chainHome, item.kind, item.name, asset);
-  }
-  return result;
+    for (const item of result.installed) {
+      const asset = await getAsset(chainHome, item.kind, item.name);
+      await syncAssetToEditors(chainHome, item.kind, item.name, asset);
+    }
+    return result;
+  });
 }
 
 /** Exports a hub workflow into a repo's .github/workflows dir (gh-aw format — repo-scoped, one-shot). */
@@ -133,11 +140,13 @@ export async function updateLibrarySkills(
 ): Promise<UpdateSkillsResult> {
   const chainHome = await withInitializedHub(chainHomeInput);
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const result = await updateSkillsFromLock(chainHome, input, readSkillAsset, { extraScanner });
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await updateSkillsFromLock(chainHome, input, readSkillAsset, { extraScanner });
 
-  await projectChangedSkills(chainHome, result.results);
+    await projectChangedSkills(chainHome, result.results);
 
-  return result;
+    return result;
+  });
 }
 
 export async function checkLibrarySkillUpdates(
@@ -154,11 +163,13 @@ export async function migrateAgentsLibrarySkills(
 ): Promise<MigrateAgentsSkillsResult> {
   const chainHome = await withInitializedHub(chainHomeInput);
   const extraScanner = await buildSecurityExtraScanner(chainHome);
-  const result = await migrateAgentsSkillLock(chainHome, input, readSkillAsset, { extraScanner });
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await migrateAgentsSkillLock(chainHome, input, readSkillAsset, { extraScanner });
 
-  await projectChangedSkills(chainHome, result.results);
+    await projectChangedSkills(chainHome, result.results);
 
-  return result;
+    return result;
+  });
 }
 
 /** Incremental import of ~/.agents skills into Hub. Missing lock is a no-op. */
@@ -193,12 +204,14 @@ export async function forkLibrarySkill(
 ): Promise<AssetDetail> {
   const chainHome = await withInitializedHub(chainHomeInput);
   const kind = input.kind ?? "skills";
-  const asset =
-    kind === "skills"
-      ? await forkSkillFromHub(chainHome, input, readSkillAsset)
-      : await forkHubAsset(chainHome, kind, input.name, input.as);
-  await syncAssetToEditors(chainHome, kind, asset.name, asset);
-  return asset;
+  return withBulkSyncPending(chainHome, async () => {
+    const asset =
+      kind === "skills"
+        ? await forkSkillFromHub(chainHome, input, readSkillAsset)
+        : await forkHubAsset(chainHome, kind, input.name, input.as);
+    await syncAssetToEditors(chainHome, kind, asset.name, asset);
+    return asset;
+  });
 }
 
 /** Detaches the lock entry: the skill stays in the hub and becomes hub-editable, keeping provenance. */
@@ -234,9 +247,11 @@ export async function relinkLibrarySkill(
   subdir: string
 ): Promise<InstallSkillResult> {
   const chainHome = await withInitializedHub(chainHomeInput);
-  const result = await relinkSkill(chainHome, { name, subdir }, readSkillAsset);
-  await syncAssetToEditors(chainHome, "skills", result.asset.name, result.asset);
-  return result;
+  return withBulkSyncPending(chainHome, async () => {
+    const result = await relinkSkill(chainHome, { name, subdir }, readSkillAsset);
+    await syncAssetToEditors(chainHome, "skills", result.asset.name, result.asset);
+    return result;
+  });
 }
 
 export async function getHubAgentsSkillsDrift(

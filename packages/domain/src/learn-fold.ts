@@ -26,6 +26,7 @@ import {
 } from "@chain-hub/storage";
 
 import { AiProviderError, auditExistingAsset, improveExistingAsset } from "./ai-providers.js";
+import { assertLearningsEnabled } from "./learnings-guard.js";
 
 /** Max captured learning events given to one audit, to keep the prompt focused. */
 export const AUDIT_LEARNINGS_LIMIT = 10;
@@ -187,6 +188,7 @@ export async function foldHubLearnings(
   input: FoldLearningsInput
 ): Promise<FoldLearningsResult> {
   const home = resolveChainHome(chainHome);
+  await assertLearningsEnabled(home);
   const ctx: FoldContext = {
     home,
     config: await readAiConfig(home),

@@ -56,9 +56,28 @@ describe("isUpstreamOwnedSkill", () => {
     expect(isUpstreamOwnedSkill(lockEntry({ sourceType: "path", source: "upload://demo" }))).toBe(false);
   });
 
+  it("treats hub-folder sources as hub-owned, not upstream", () => {
+    expect(
+      isUpstreamOwnedSkill(lockEntry({ sourceType: "path", source: "hub:///Users/me/.chain-hub/skills/demo" }))
+    ).toBe(false);
+  });
+
   it("treats git and path locks as upstream", () => {
     expect(isUpstreamOwnedSkill(lockEntry({ sourceType: "git", source: "https://github.com/a/b" }))).toBe(true);
     expect(isUpstreamOwnedSkill(lockEntry({ sourceType: "path", source: "/tmp/skills/demo" }))).toBe(true);
+  });
+
+  it("treats unlinked entries as not upstream", () => {
+    expect(
+      isUpstreamOwnedSkill(
+        lockEntry({
+          sourceType: "path",
+          source: "/tmp/skills/demo",
+          unlinkedAt: "2026-01-02T00:00:00.000Z",
+          unlinkedReason: "hub-internal"
+        })
+      )
+    ).toBe(false);
   });
 });
 

@@ -137,6 +137,39 @@ export const reflectionReportSchema = z.object({
   logPath: z.string()
 });
 
+export const contributionStateSchema = z.enum(["prepared", "awaiting", "open", "merged", "closed"]);
+
+export const contributionSchema = z.object({
+  /** Date folder under memory/learnings/contributions/: YYYY-MM-DD. */
+  date: z.string(),
+  /** Target skill, derived from the file name. */
+  skill: z.string(),
+  /** Upstream repository, normalized to owner/name. */
+  repo: z.string().nullable(),
+  /** File path inside the upstream repository. */
+  file: z.string().nullable(),
+  /** GitHub PR URL recorded by the contribute flow; null until submitted. */
+  prUrl: z.string().nullable(),
+  /** Compare URL (fork branch vs upstream) that opens the prefilled PR form; null until pushed. */
+  compareUrl: z.string().nullable(),
+  /** Tracking issue URL for issue-first repos; null when the repo takes direct PRs. */
+  issueUrl: z.string().nullable(),
+  /** prepared = not submitted; awaiting = issue filed, maintainer gate open; open/merged/closed mirror the GitHub PR state. */
+  state: contributionStateSchema,
+  fileName: z.string()
+});
+
+export const contributionDetailSchema = contributionSchema.extend({
+  content: z.string()
+});
+
+export const contributionsRefreshResultSchema = z.object({
+  contributions: z.array(contributionSchema),
+  /** Per-PR refresh errors (gh missing, auth, rate limit); never fails wholesale. */
+  errors: z.array(z.string()),
+  refreshedAt: z.string()
+});
+
 export type CaptureEventType = z.infer<typeof captureEventTypeSchema>;
 export type CaptureEvent = z.infer<typeof captureEventSchema>;
 export type CaptureInput = z.infer<typeof captureInputSchema>;
@@ -152,3 +185,7 @@ export type FoldSkillResult = z.infer<typeof foldSkillResultSchema>;
 export type FoldLearningsResult = z.infer<typeof foldLearningsResultSchema>;
 export type FoldArtifactSummary = z.infer<typeof foldArtifactSummarySchema>;
 export type FoldArtifact = z.infer<typeof foldArtifactSchema>;
+export type ContributionState = z.infer<typeof contributionStateSchema>;
+export type Contribution = z.infer<typeof contributionSchema>;
+export type ContributionDetail = z.infer<typeof contributionDetailSchema>;
+export type ContributionsRefreshResult = z.infer<typeof contributionsRefreshResultSchema>;

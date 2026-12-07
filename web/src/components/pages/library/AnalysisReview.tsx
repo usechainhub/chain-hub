@@ -40,9 +40,14 @@ export function AnalysisReview({
   onRunAgain
 }: AnalysisReviewProps) {
   const items = report?.items ?? [];
-  const open = items.filter((item) => item.status === 'open');
-  const done = items.filter((item) => item.status === 'done');
-  const dismissed = items.filter((item) => item.status === 'dismissed');
+  // Transient check failures stay out of the worklist until they fail twice in a row.
+  const retrying = items.filter(
+    (item) => item.type === 'check-failed' && item.status === 'dismissed' && (item.failureCount ?? 2) < 2
+  );
+  const visible = items.filter((item) => !retrying.includes(item));
+  const open = visible.filter((item) => item.status === 'open');
+  const done = visible.filter((item) => item.status === 'done');
+  const dismissed = visible.filter((item) => item.status === 'dismissed');
   const applying = batch !== null;
 
   return (
@@ -50,7 +55,9 @@ export function AnalysisReview({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-1.5 text-xs">
         <span className="min-w-0 truncate text-muted-foreground">
           {report
-            ? `Last run ${new Date(report.runAt).toLocaleString()} · ${open.length} open · ${report.totalAssets} checked`
+            ? `Last run ${new Date(report.runAt).toLocaleString()} · ${open.length} open · ${report.totalAssets} checked${
+                retrying.length > 0 ? ` · ${retrying.length} check${retrying.length === 1 ? '' : 's'} retrying` : ''
+              }`
             : 'No analysis yet'}
         </span>
         <Button

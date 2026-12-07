@@ -11,7 +11,8 @@ import {
   foldHubLearnings,
   initializeChainHub,
   installLibrarySkill,
-  updateHubAiSettings
+  updateHubAiSettings,
+  updateHubSettings
 } from "./index.js";
 
 const originalHome = process.env.HOME;
@@ -34,6 +35,7 @@ afterEach(() => {
 async function makeTmpHub(): Promise<string> {
   const hub = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-fold-test-"));
   await initializeChainHub(hub);
+  await updateHubSettings(hub, { learningsEnabled: true });
   await updateHubAiSettings(hub, { provider: "anthropic", anthropicApiKey: "sk-ant-test" });
   return hub;
 }

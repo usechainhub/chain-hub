@@ -107,6 +107,32 @@ describe("installSkill", () => {
     await expect(installSkill(tmpHub, { path: source })).rejects.toThrow(/already exists/);
   });
 
+  it("marks a path install from inside the hub folder as hub-owned and editable", async () => {
+    const source = await writeFixtureSkill(path.join(tmpHub, "drafts"), "draft-skill");
+
+    const result = await installSkill(tmpHub, { path: source });
+
+    expect(result.lockEntry.sourceType).toBe("path");
+    expect(result.lockEntry.source).toBe(`hub://${path.resolve(source)}`);
+    expect(isUpstreamOwnedSkill(result.asset.provenance)).toBe(false);
+    expect((await getAsset(tmpHub, "skills", "draft-skill")).content).toContain("Fixture skill");
+    expect(await fs.readFile(path.join(tmpHub, "skills", "draft-skill", "scripts", "hello.sh"), "utf8")).toContain(
+      "echo hi"
+    );
+  });
+
+  it("keeps a forced reinstall from the skill's own hub folder editable and intact", async () => {
+    const source = await writeFixtureSkill(path.join(tmpHub, "skills"), "self-skill");
+
+    const result = await installSkill(tmpHub, { path: source, force: true });
+
+    expect(result.lockEntry.source).toBe(`hub://${path.resolve(source)}`);
+    expect(isUpstreamOwnedSkill(result.lockEntry)).toBe(false);
+    // Self-copy is skipped, so the folder keeps every file, not just the filtered set.
+    expect(await fs.readFile(path.join(source, "SKILL.md"), "utf8")).toContain("Fixture skill");
+    expect(await fs.readFile(path.join(source, "scripts", "hello.sh"), "utf8")).toContain("echo hi");
+  });
+
   it("installs from a local git repo", async () => {
     const repo = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-skill-repo-"));
     await writeFixtureSkill(repo, "git-skill");

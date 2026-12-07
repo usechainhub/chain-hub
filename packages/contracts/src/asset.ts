@@ -27,8 +27,8 @@ export const skillLockEntrySchema = z.object({
   lastUpdateError: z.string().nullable().optional(),
   /** Set when the user detached the skill from its source; the skill is editable and never updated. */
   unlinkedAt: z.string().nullable().optional(),
-  /** Why it was unlinked: the upstream source vanished, or the user detached it manually. */
-  unlinkedReason: z.enum(["source-missing", "manual"]).nullable().optional(),
+  /** Why it was unlinked: the upstream source vanished, the user detached it, or the "source" was inside the hub itself. */
+  unlinkedReason: z.enum(["source-missing", "manual", "hub-internal"]).nullable().optional(),
   /** Catalog provenance when installed via a catalog entry (notes/docs/specs/hub-catalog.md). */
   catalogId: z.string().nullable().optional(),
   catalogEntryId: z.string().nullable().optional()
@@ -236,13 +236,18 @@ export const forkSkillInputSchema = z.object({
 
 type SkillLockEntryValue = z.infer<typeof skillLockEntrySchema>;
 
+/** Sources that live in the hub itself (dashboard uploads, hub-folder paths): no upstream to update from. */
+export function isHubOwnedSource(source: string): boolean {
+  return source.startsWith("upload://") || source.startsWith("hub://");
+}
+
 /** Upstream-tracked skills are overwrite targets for `skill update`; uploads, unlinked and local skills are not. */
 export function isUpstreamOwnedSkill(entry: SkillLockEntryValue | null | undefined): boolean {
   if (!entry || entry.unlinkedAt) {
     return false;
   }
 
-  return !entry.source.startsWith("upload://");
+  return !isHubOwnedSource(entry.source);
 }
 
 /** Skill detached from its source on purpose — provenance is kept for context, not tracking. */

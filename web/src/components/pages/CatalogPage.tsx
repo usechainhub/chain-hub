@@ -33,7 +33,7 @@ import {
 } from './catalog/catalog-helpers';
 import { useGithubStarsMap } from './catalog/use-github-stars';
 
-const PAGE_FRAME = 'flex h-[calc(100vh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100vh-3rem)]';
+const PAGE_FRAME = 'flex h-[calc(100dvh-2rem)] min-w-0 flex-col -mb-4 sm:-mb-6 sm:h-[calc(100dvh-3rem)]';
 export const CATALOG_GROUP_PAGE_SIZE = 60;
 
 export function CatalogPage() {
@@ -201,7 +201,15 @@ export function CatalogPage() {
     return (
       <div className={PAGE_FRAME}>
         {toolbar}
-        <EmptyState description="The catalog index is temporarily unavailable." title="Unable to load catalog" />
+        <EmptyState
+          action={
+            <Button onClick={() => void catalog.refetch()} size="sm" variant="secondary">
+              Retry
+            </Button>
+          }
+          description="The catalog index is temporarily unavailable."
+          title="Unable to load catalog"
+        />
       </div>
     );
   }
@@ -288,6 +296,7 @@ export function CatalogPage() {
           {selected ? (
             <CatalogDetailPanel
               entry={selected}
+              key={selectedKey}
               isInstalling={install.isPending && install.variables === selected}
               onBack={() => setSelectedKey(null)}
               onInstall={() => install.mutate(selected)}

@@ -1,9 +1,9 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-import type { SkillLockEntry, SkillsLockFile } from "@chain-hub/contracts";
+import { isHubOwnedSource, type SkillLockEntry, type SkillsLockFile } from "@chain-hub/contracts";
 
-import { writeFileAtomic } from "./shared.js";
+import { isPathInsideHub, writeFileAtomic } from "./shared.js";
 
 /**
  * Unified install lock (`system/assets-lock.json`): provenance for every
@@ -124,6 +124,44 @@ export function mutateInstallLock<T>(
   });
   lockQueue = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * One-time repair for path installs pointed at the hub folder itself: the recorded
+ * "source" is the hub copy, so updates could only copy it onto itself and edits
+ * were wrongly blocked as upstream-owned. Detach those entries once (provenance
+ * is kept) so the asset becomes editable again. Runs on every hub init; only
+ * writes when there is actually something to migrate.
+ */
+export async function migrateHubInternalLockEntries(chainHome: string): Promise<number> {
+  const lockFile = await readInstallLock(chainHome);
+  const keys = Object.entries(lockFile.entries)
+    .filter(
+      ([, entry]) =>
+        entry.sourceType === "path" &&
+        !entry.unlinkedAt &&
+        !isHubOwnedSource(entry.source) &&
+        isPathInsideHub(chainHome, entry.source)
+    )
+    .map(([key]) => key);
+
+  if (keys.length === 0) {
+    return 0;
+  }
+
+  await mutateInstallLock(chainHome, (current) => {
+    const now = new Date().toISOString();
+    for (const key of keys) {
+      const entry = current.entries[key];
+      if (entry && entry.sourceType === "path" && !entry.unlinkedAt && !isHubOwnedSource(entry.source)) {
+        entry.unlinkedAt = now;
+        entry.unlinkedReason = "hub-internal";
+        entry.lastCheckError = null;
+        entry.lastUpdateError = null;
+      }
+    }
+  });
+  return keys.length;
 }
 
 /** Drop the lock entry for `<kind>/<name>` (no write when absent). */

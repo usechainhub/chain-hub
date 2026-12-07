@@ -1,36 +1,118 @@
 "use client"
 
 import * as React from "react"
-import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+interface SheetContextValue {
+  open: boolean
+  setOpen(open: boolean): void
+  popupId: string
+  titleId?: string
+  descriptionId?: string
+  setTitleId(id: string | undefined): void
+  setDescriptionId(id: string | undefined): void
 }
 
-function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
-}
+const SheetContext = React.createContext<SheetContextValue | null>(null)
 
-function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
-}
-
-function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
-}
-
-function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
+function Sheet({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  children,
+}: {
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  children?: React.ReactNode
+}) {
+  const [uncontrolled, setUncontrolled] = React.useState(defaultOpen)
+  const open = openProp ?? uncontrolled
+  const popupId = React.useId()
+  const [titleId, setTitleId] = React.useState<string>()
+  const [descriptionId, setDescriptionId] = React.useState<string>()
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setUncontrolled(next)
+      onOpenChange?.(next)
+    },
+    [openProp, onOpenChange],
+  )
+  const value = React.useMemo<SheetContextValue>(
+    () => ({
+      open,
+      setOpen,
+      popupId,
+      titleId,
+      descriptionId,
+      setTitleId,
+      setDescriptionId,
+    }),
+    [open, setOpen, popupId, titleId, descriptionId],
+  )
   return (
-    <SheetPrimitive.Backdrop
+    <SheetContext.Provider value={value}>{children}</SheetContext.Provider>
+  )
+}
+
+function SheetTrigger({
+  onClick,
+  ...props
+}: React.ComponentProps<"button">) {
+  const ctx = React.useContext(SheetContext)
+  return (
+    <button
+      aria-controls={ctx?.open ? ctx.popupId : undefined}
+      aria-expanded={ctx?.open}
+      data-slot="sheet-trigger"
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) ctx?.setOpen(true)
+      }}
+      type="button"
+      {...props}
+    />
+  )
+}
+
+function SheetClose({
+  onClick,
+  ...props
+}: React.ComponentProps<"button">) {
+  const ctx = React.useContext(SheetContext)
+  return (
+    <button
+      data-slot="sheet-close"
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) ctx?.setOpen(false)
+      }}
+      type="button"
+      {...props}
+    />
+  )
+}
+
+function SheetOverlay({
+  className,
+  onClick,
+  ...props
+}: React.ComponentProps<"div">) {
+  const ctx = React.useContext(SheetContext)
+  return (
+    <div
       data-slot="sheet-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-overlay transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-sm",
         className
       )}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) ctx?.setOpen(false)
+      }}
       {...props}
     />
   )
@@ -42,16 +124,99 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   ...props
-}: SheetPrimitive.Popup.Props & {
+}: React.ComponentProps<"div"> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const ctx = React.useContext(SheetContext)
+  const dialogRef = React.useRef<HTMLDialogElement | null>(null)
+  const open = ctx?.open ?? false
+  const [present, setPresent] = React.useState(open)
+  const [phase, setPhase] = React.useState<"starting" | "settled" | "ending">(
+    open ? "settled" : "starting",
+  )
+  const preOpenFocus = React.useRef<Element | null>(null)
+
+  React.useLayoutEffect(() => {
+    if (open && !present) {
+      preOpenFocus.current = document.activeElement
+      setPresent(true)
+      setPhase("starting")
+    } else if (!open && present && phase !== "ending") {
+      setPhase("ending")
+    }
+  }, [open, present, phase])
+
+  React.useEffect(() => {
+    const el = dialogRef.current
+    if (el && present && open && !el.open) el.showModal()
+  }, [present, open])
+
+  React.useLayoutEffect(() => {
+    if (phase !== "starting" || !present) return
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => setPhase("settled")),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [phase, present])
+
+  React.useEffect(() => {
+    const el = dialogRef.current
+    if (phase !== "ending" || !el) return
+    const finish = () => {
+      el.close()
+      setPresent(false)
+      setPhase("starting")
+      ;(preOpenFocus.current as HTMLElement | null)?.focus?.()
+    }
+    const timer = setTimeout(finish, 300)
+    const onEnd = (event: TransitionEvent) => {
+      if (
+        event.target === el ||
+        (event.target as HTMLElement).dataset?.slot === "sheet-content"
+      ) {
+        clearTimeout(timer)
+        finish()
+      }
+    }
+    el.addEventListener("transitionend", onEnd)
+    return () => {
+      clearTimeout(timer)
+      el.removeEventListener("transitionend", onEnd)
+    }
+  }, [phase])
+
+  React.useEffect(() => {
+    const el = dialogRef.current
+    if (!el || !present) return
+    const onCancel = (event: Event) => {
+      event.preventDefault()
+      ctx?.setOpen(false)
+    }
+    el.addEventListener("cancel", onCancel)
+    return () => el.removeEventListener("cancel", onCancel)
+  }, [present, ctx])
+
+  if (!ctx || !present) return null
+
   return (
-    <SheetPortal>
-      <SheetOverlay />
-      <SheetPrimitive.Popup
+    <dialog
+      aria-describedby={ctx.descriptionId}
+      aria-labelledby={ctx.titleId}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-dvw max-w-none border-none bg-transparent p-0"
+      data-slot="sheet-core"
+      id={ctx.popupId}
+      ref={dialogRef}
+    >
+      <SheetOverlay
+        data-ending-style={phase === "ending" ? "" : undefined}
+        data-starting-style={phase === "starting" ? "" : undefined}
+      />
+      <div
         data-slot="sheet-content"
         data-side={side}
+        data-ending-style={phase === "ending" ? "" : undefined}
+        data-starting-style={phase === "starting" ? "" : undefined}
         className={cn(
           "ca-sheet",
           side === "right" ? "ca-sheet--end" : side === "left" ? "ca-sheet--start" : side === "bottom" ? "ca-sheet--bottom" : "",
@@ -62,23 +227,20 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close
+          <Button
+            aria-label="Close"
+            className="absolute top-4 right-4 bg-secondary"
             data-slot="sheet-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-4 right-4 bg-secondary"
-                size="icon-sm"
-              />
-            }
+            onClick={() => ctx.setOpen(false)}
+            size="icon-sm"
+            variant="ghost"
           >
-            <XIcon
-            />
+            <XIcon />
             <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
+          </Button>
         )}
-      </SheetPrimitive.Popup>
-    </SheetPortal>
+      </div>
+    </dialog>
   )
 }
 
@@ -102,10 +264,24 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
+function SheetTitle({
+  className,
+  id: idProp,
+  ...props
+}: React.ComponentProps<"h2">) {
+  const ctx = React.useContext(SheetContext)
+  const generatedId = React.useId()
+  const id = idProp ?? generatedId
+  const setTitleId = ctx?.setTitleId
+  // Layout effect: aria-labelledby must be on the <dialog> before it opens.
+  React.useLayoutEffect(() => {
+    setTitleId?.(id)
+    return () => setTitleId?.(undefined)
+  }, [setTitleId, id])
   return (
-    <SheetPrimitive.Title
+    <h2
       data-slot="sheet-title"
+      id={id}
       className={cn(
         "font-heading text-base font-medium text-foreground",
         className
@@ -117,11 +293,21 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
 
 function SheetDescription({
   className,
+  id: idProp,
   ...props
-}: SheetPrimitive.Description.Props) {
+}: React.ComponentProps<"p">) {
+  const ctx = React.useContext(SheetContext)
+  const generatedId = React.useId()
+  const id = idProp ?? generatedId
+  const setDescriptionId = ctx?.setDescriptionId
+  React.useLayoutEffect(() => {
+    setDescriptionId?.(id)
+    return () => setDescriptionId?.(undefined)
+  }, [setDescriptionId, id])
   return (
-    <SheetPrimitive.Description
+    <p
       data-slot="sheet-description"
+      id={id}
       className={cn("text-sm text-muted-foreground", className)}
       {...props}
     />

@@ -3,9 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { updateHubSettings } from "@chain-hub/domain";
+
 import { formatCliError, runCli } from "./index.js";
 
 const originalHome = process.env.HOME;
+const originalHubPort = process.env.CHAIN_HUB_PORT;
 let tmpHome: string;
 let tmpHub: string;
 let logs: string[];
@@ -23,6 +26,11 @@ beforeEach(async () => {
 
 afterEach(() => {
   process.env.HOME = originalHome;
+  if (originalHubPort === undefined) {
+    delete process.env.CHAIN_HUB_PORT;
+  } else {
+    process.env.CHAIN_HUB_PORT = originalHubPort;
+  }
   vi.restoreAllMocks();
 });
 
@@ -93,6 +101,8 @@ describe("CLI integration", () => {
 
   it("handles guide, setup, capture, and reflect", async () => {
     await runCli(cliArgv("init"));
+    // New hubs start with learnings disabled — opt in before exercising it.
+    await updateHubSettings(tmpHub, { learningsEnabled: true });
     logs = [];
     await runCli(cliArgv("guide"));
     expect(logs.some((line) => line.includes("initialize"))).toBe(true);
@@ -135,6 +145,90 @@ describe("CLI integration", () => {
     await expect(runCli(cliArgv("capture", "--event", "invalid-type", "--skill", "foo", "--summary", "bar"))).rejects.toThrow();
   });
 
+  it("uninstall --dry-run prints the plan and removes nothing", async () => {
+    process.env.CHAIN_HUB_PORT = "45999";
+    await runCli(cliArgv("init"));
+    await runCli(cliArgv("asset", "create", "--kind", "rules", "--name", "style", "--content", "# Style\n\nUse tabs."));
+    await fs.mkdir(path.join(tmpHome, ".claude"), { recursive: true });
+    await runCli(cliArgv("setup"));
+
+    const claudeRule = path.join(tmpHome, ".claude", "rules", "style.md");
+    expect(await fs.lstat(claudeRule).then(() => true, () => false)).toBe(true);
+
+    logs = [];
+    await runCli(cliArgv("uninstall", "--dry-run"));
+
+    expect(logs.some((line) => line.includes("rules/style"))).toBe(true);
+    expect(logs.some((line) => line.includes("npm uninstall -g"))).toBe(true);
+    expect(await fs.lstat(claudeRule).then(() => true, () => false)).toBe(true);
+    expect(await fs.lstat(tmpHub).then(() => true, () => false)).toBe(true);
+  });
+
+  it("uninstall without --yes aborts in non-interactive use", async () => {
+    process.env.CHAIN_HUB_PORT = "45999";
+    await runCli(cliArgv("init"));
+
+    logs = [];
+    await runCli(cliArgv("uninstall"));
+
+    expect(logs.some((line) => line.includes("Aborted"))).toBe(true);
+    expect(await fs.lstat(tmpHub).then(() => true, () => false)).toBe(true);
+  });
+
+  it("uninstall --yes removes projections and deletes the hub", async () => {
+    process.env.CHAIN_HUB_PORT = "45999";
+    await runCli(cliArgv("init"));
+    await runCli(cliArgv("asset", "create", "--kind", "rules", "--name", "style", "--content", "# Style\n\nUse tabs."));
+    await fs.mkdir(path.join(tmpHome, ".claude"), { recursive: true });
+    await runCli(cliArgv("setup"));
+
+    const claudeRule = path.join(tmpHome, ".claude", "rules", "style.md");
+    expect(await fs.lstat(claudeRule).then(() => true, () => false)).toBe(true);
+
+    await runCli(cliArgv("uninstall", "--yes"));
+
+    expect(await fs.lstat(claudeRule).then(() => true, () => false)).toBe(false);
+    expect(await fs.lstat(tmpHub).then(() => true, () => false)).toBe(false);
+  });
+
+  it("uninstall --yes --keep-data keeps the hub folder", async () => {
+    process.env.CHAIN_HUB_PORT = "45999";
+    await runCli(cliArgv("init"));
+    await runCli(cliArgv("asset", "create", "--kind", "rules", "--name", "style", "--content", "# Style\n\nUse tabs."));
+    await fs.mkdir(path.join(tmpHome, ".claude"), { recursive: true });
+    await runCli(cliArgv("setup"));
+
+    await runCli(cliArgv("uninstall", "--yes", "--keep-data"));
+
+    expect(await fs.lstat(path.join(tmpHome, ".claude", "rules", "style.md")).then(() => true, () => false)).toBe(false);
+    expect(await fs.lstat(path.join(tmpHub, "system", "meta.json")).then(() => true, () => false)).toBe(true);
+  });
+
+  it("uninstall --yes --keep-projections leaves editor files in place", async () => {
+    process.env.CHAIN_HUB_PORT = "45999";
+    await runCli(cliArgv("init"));
+    await runCli(cliArgv("asset", "create", "--kind", "rules", "--name", "style", "--content", "# Style\n\nUse tabs."));
+    await fs.mkdir(path.join(tmpHome, ".claude"), { recursive: true });
+    await runCli(cliArgv("setup"));
+
+    const claudeRule = path.join(tmpHome, ".claude", "rules", "style.md");
+
+    await runCli(cliArgv("uninstall", "--yes", "--keep-projections"));
+
+    expect(await fs.lstat(claudeRule).then(() => true, () => false)).toBe(true);
+    expect(await fs.lstat(tmpHub).then(() => true, () => false)).toBe(false);
+  });
+
+  it("uninstall --yes on a non-hub --chain-home deletes nothing", async () => {
+    process.env.CHAIN_HUB_PORT = "45999";
+    const arbitrary = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-not-a-hub-"));
+    await fs.writeFile(path.join(arbitrary, "precious.txt"), "keep me", "utf8");
+
+    await runCli(["node", "chain", "--chain-home", arbitrary, "uninstall", "--yes"]);
+
+    expect(await fs.readFile(path.join(arbitrary, "precious.txt"), "utf8")).toBe("keep me");
+  });
+
   it("rejects invalid input with a readable message instead of doing nothing", async () => {
     const emptySummary = runCli(cliArgv("capture", "--event", "note", "--skill", "foo", "--summary", ""));
     await expect(emptySummary).rejects.toSatisfy((error: unknown) => /summary/.test(formatCliError(error)));
@@ -145,6 +239,29 @@ describe("CLI integration", () => {
     await expect(runCli(cliArgv("asset", "show", "--kind", "skills", "--name", "missing"))).rejects.toThrow(
       "Asset not found: skills/missing"
     );
+  });
+
+  it("skill unlink detaches an upstream skill without renaming it", async () => {
+    const fixture = await fs.mkdtemp(path.join(os.tmpdir(), "chain-hub-cli-skill-src-"));
+    await fs.mkdir(path.join(fixture, "demo-skill"), { recursive: true });
+    await fs.writeFile(
+      path.join(fixture, "demo-skill", "SKILL.md"),
+      "---\nname: demo-skill\ndescription: Demo.\n---\n\n# Demo\n"
+    );
+    await runCli(cliArgv("init"));
+    logs = [];
+
+    await runCli(cliArgv("skill", "install", "--path", path.join(fixture, "demo-skill")));
+    logs = [];
+
+    await runCli(cliArgv("skill", "unlink", "--name", "demo-skill"));
+    expect(JSON.parse(logs.join("\n"))).toEqual({ ok: true });
+
+    // Editing the unlinked skill no longer trips the upstream-owned guard.
+    logs = [];
+    await runCli(cliArgv("asset", "update", "--kind", "skills", "--name", "demo-skill", "--content", "# Edited\n"));
+    const updated = JSON.parse(logs.join("\n")) as { name: string };
+    expect(updated.name).toBe("demo-skill");
   });
 
   it("prints the package version", async () => {

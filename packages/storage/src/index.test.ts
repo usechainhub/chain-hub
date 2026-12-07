@@ -25,6 +25,7 @@ import {
   resolveSkillLearnings,
   setupIntegrations,
   syncAssetToEditors,
+  updateHubSettings,
   assertSafeAssetKind,
   assertSafeAssetName
 } from "./index.js";
@@ -160,7 +161,7 @@ describe("initializeHub", () => {
 
   it("seeds a learnings rule that prioritises corrections over routine successes", async () => {
     const hub = await makeTmpHub();
-    await initializeHub(hub);
+    await updateHubSettings(hub, { learningsEnabled: true });
 
     const rule = await fs.readFile(path.join(hub, "rules", "chain-hub-learnings.md"), "utf8");
     expect(rule).toContain("chain capture --event <failure|correction|note|success>");
@@ -169,7 +170,7 @@ describe("initializeHub", () => {
 
   it("keeps a user-edited learnings rule on re-init", async () => {
     const hub = await makeTmpHub();
-    await initializeHub(hub);
+    await updateHubSettings(hub, { learningsEnabled: true });
     const rulePath = path.join(hub, "rules", "chain-hub-learnings.md");
     await fs.writeFile(rulePath, "# Custom rule", "utf8");
 

@@ -6,20 +6,34 @@ import {
   type AssetKind,
   assetKinds,
   type DiscoveredAsset,
+  HubError,
   type ImportAssetInput,
   type Integration,
   InvalidInputError,
-  NotFoundError
+  NotFoundError,
+  type RetryEditorSyncResult
 } from "@chain-hub/contracts";
 
-import { createAsset, getAsset, listAssets, loadAllAssetDetails, resolveChainHome } from "./core.js";
+import { assertSafeAssetName, createAsset, getAsset, initializeHub, listAssets, loadAllAssetDetails, resolveChainHome } from "./core.js";
+import { normalizeAssetName } from "./asset-paths.js";
 import type { SkillInstallSecurity } from "./security-gate.js";
 import { EDITOR_ADAPTERS } from "./adapters/index.js";
 import { devinConfigDir } from "./adapters/devin.js";
 import { zedConfigDir } from "./adapters/zed.js";
 import { parseFrontmatter } from "./adapters/frontmatter.js";
+import {
+  clearBulkSyncPending,
+  clearEditorSyncPending,
+  type EditorSyncFailure,
+  listEditorSyncRecords,
+  markBulkSyncPending,
+  markEditorSyncPending,
+  recordEditorSetupOutcome,
+  recordEditorSyncOutcome
+} from "./editor-sync-store.js";
+import { sweepManagedFiles } from "./adapters/files.js";
 import { copySkillSidecars } from "./skill-copy.js";
-import { ensureDir, makeExcerpt, pathExists, resolveHomeDir } from "./shared.js";
+import { ensureDir, looksLikeHubDir, makeExcerpt, pathExists, resolveHomeDir } from "./shared.js";
 
 /**
  * Legacy whole-folder symlink targets. Used as a fallback for any editor id
@@ -97,6 +111,10 @@ export async function isEditorInstalled(id: string, homeDir: string): Promise<bo
   return false;
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function findAdapter(id: string) {
   return EDITOR_ADAPTERS.find((adapter) => adapter.id === id);
 }
@@ -154,11 +172,12 @@ export async function getIntegrations(_chainHomeInput?: string): Promise<Integra
   );
 }
 
-export async function setupIntegrations(chainHomeInput?: string): Promise<Integration[]> {
-  const chainHome = resolveChainHome(chainHomeInput);
+/** Rewrites every asset into every installed editor and records the editors that failed. */
+async function resyncEditors(chainHome: string): Promise<void> {
   const homeDir = resolveHomeDir();
 
   const assets = await loadAllAssetDetails(chainHome);
+  const failures: EditorSyncFailure[] = [];
 
   // Run adapters sequentially — parallel resync races when editor paths alias the same
   // directory (e.g. ~/.claude/skills/foo symlinked to ~/.agents/skills/foo).
@@ -188,13 +207,103 @@ export async function setupIntegrations(chainHomeInput?: string): Promise<Integr
       await fs.symlink(chainHome, targetPath, "dir");
     } catch (error) {
       console.warn(`[chain-hub] editor setup failed for ${target.id}:`, error);
+      failures.push({ editorId: target.id, editorLabel: target.label, error: errorText(error) });
     }
   }
+
+  await recordEditorSetupOutcome(chainHome, failures);
+}
+
+export async function setupIntegrations(chainHomeInput?: string): Promise<Integration[]> {
+  const chainHome = resolveChainHome(chainHomeInput);
+  await resyncEditors(chainHome);
+  // A resync rewrites assets but never removes stale files; finish those here.
+  await finishEditorSync(chainHome);
 
   return getIntegrations(chainHome);
 }
 
-/** Pushes a single asset change out to every editor adapter that supports its kind. Never throws — sync failures are logged, not fatal, since the source-of-truth write already succeeded. */
+export interface TeardownReportEntry {
+  editorId: string;
+  label: string;
+  /** Hub assets whose projections were removed for this editor. */
+  removed: Array<{ kind: AssetKind; name: string }>;
+  /** Extra stale managed files found and removed by the marker sweep. */
+  swept: number;
+  error?: string;
+}
+
+/**
+ * Removes every Chain Hub projection from every installed editor — the mirror
+ * of `setupIntegrations`. Per adapter: `removeAsset` for each hub asset it
+ * supports, `resync([])` to strip merged entries (mcpServers, hooks,
+ * context_servers, AGENTS.md sections), a marker sweep of its target
+ * directories for stale projections, then its `teardown` hook and any legacy
+ * whole-folder symlink. Files the hub did not create are never touched.
+ */
+export async function teardownIntegrations(chainHomeInput?: string): Promise<TeardownReportEntry[]> {
+  const chainHome = resolveChainHome(chainHomeInput);
+  const homeDir = resolveHomeDir();
+  // loadAllAssetDetails would initialize (create) the hub — skip it when the
+  // dir is missing or not a hub, so uninstall never seeds a fresh one.
+  const assets = (await looksLikeHubDir(chainHome)) ? await loadAllAssetDetails(chainHome) : [];
+  const results: TeardownReportEntry[] = [];
+
+  for (const target of LEGACY_INTEGRATION_TARGETS) {
+    if (!(await isEditorInstalled(target.id, homeDir))) {
+      continue;
+    }
+
+    const adapter = findAdapter(target.id);
+    const removed = adapter
+      ? assets
+          .filter((asset) => adapter.supportedKinds.includes(asset.kind))
+          .map((asset) => ({ kind: asset.kind, name: asset.name }))
+      : [];
+
+    let swept = 0;
+    try {
+      if (adapter) {
+        for (const asset of assets) {
+          if (adapter.supportedKinds.includes(asset.kind)) {
+            await adapter.removeAsset(chainHome, homeDir, asset.kind, asset.name);
+          }
+        }
+        await adapter.resync(chainHome, homeDir, []);
+
+        const { targetPaths } = await adapter.status(homeDir);
+        for (const targetPath of targetPaths) {
+          const stats = await fs.stat(targetPath).catch(() => null);
+          if (stats?.isDirectory()) {
+            swept += await sweepManagedFiles(targetPath);
+          }
+        }
+
+        await adapter.teardown?.(chainHome, homeDir);
+      }
+
+      await removeLegacySymlink(target.id, homeDir);
+      results.push({ editorId: target.id, label: target.label, removed, swept });
+    } catch (error) {
+      console.warn(`[chain-hub] editor teardown failed for ${target.id}:`, error);
+      results.push({
+        editorId: target.id,
+        label: target.label,
+        removed,
+        swept,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Pushes a single asset change out to every editor adapter that supports its kind.
+ * Never throws — the source-of-truth write already succeeded. Failures are logged
+ * and recorded, so they show up as hub issues until a later sync succeeds.
+ */
 export async function syncAssetToEditors(
   chainHomeInput: string | undefined,
   kind: AssetKind,
@@ -206,6 +315,7 @@ export async function syncAssetToEditors(
 
   // Loaded at most once per change and shared by every adapter that merges this kind.
   let allAssets: Promise<AssetDetail[]> | null = null;
+  const failures: EditorSyncFailure[] = [];
 
   for (const adapter of EDITOR_ADAPTERS) {
     if (!adapter.supportedKinds.includes(kind) || !(await isEditorInstalled(adapter.id, homeDir))) {
@@ -230,8 +340,133 @@ export async function syncAssetToEditors(
       }
     } catch (error) {
       console.warn(`[chain-hub] editor sync failed for ${adapter.id} (${kind}/${name}):`, error);
+      failures.push({
+        editorId: adapter.id,
+        editorLabel: adapter.label,
+        error: errorText(error)
+      });
     }
   }
+
+  await recordEditorSyncOutcome(chainHome, kind, name, failures);
+}
+
+/** Hub errors are refusals raised before anything changes; the rest may come from half-done work. */
+function isRejection(error: unknown): boolean {
+  return error instanceof HubError;
+}
+
+function isSafeName(name: string): boolean {
+  try {
+    return assertSafeAssetName(name) === name;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Runs a hub change plus its editor sync with a marker on disk, so a process
+ * that dies in between leaves a retryable record instead of a stale editor file.
+ * A rejected change clears the marker: the editors still match the hub. Any other
+ * error may have changed the hub halfway, so its marker stays for a retry.
+ */
+export async function withEditorSyncPending<T>(
+  chainHomeInput: string | undefined,
+  assets: Array<{ kind: AssetKind; name: string }>,
+  operation: () => Promise<T>
+): Promise<T> {
+  const chainHome = resolveChainHome(chainHomeInput);
+  await initializeHub(chainHome);
+  // Renames store a normalized name, so mark that spelling too.
+  const marked = assets
+    .flatMap(({ kind, name }) =>
+      [...new Set([name, normalizeAssetName(name)])].map((spelling) => ({ kind, name: spelling }))
+    )
+    .filter(({ kind, name }) => assetKinds.includes(kind) && isSafeName(name));
+
+  const added: typeof marked = [];
+  const clear = async (entries: typeof marked) => {
+    for (const { kind, name } of entries) {
+      await clearEditorSyncPending(chainHome, kind, name);
+    }
+  };
+
+  for (const entry of marked) {
+    if (await markEditorSyncPending(chainHome, entry.kind, entry.name)) {
+      added.push(entry);
+    }
+  }
+  try {
+    const result = await operation();
+    await clear(marked);
+    return result;
+  } catch (error) {
+    if (isRejection(error)) {
+      await clear(added);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Runs a hub change whose asset names are only known afterwards (installs, batch
+ * updates). An interrupted one is finished by a full editor resync.
+ */
+export async function withBulkSyncPending<T>(chainHomeInput: string | undefined, operation: () => Promise<T>): Promise<T> {
+  const chainHome = resolveChainHome(chainHomeInput);
+  await initializeHub(chainHome);
+  const operationId = await markBulkSyncPending(chainHome);
+  try {
+    const result = await operation();
+    await clearBulkSyncPending(chainHome, operationId);
+    return result;
+  } catch (error) {
+    if (isRejection(error)) {
+      await clearBulkSyncPending(chainHome, operationId);
+    }
+    throw error;
+  }
+}
+
+/** Finishes everything on record except failed setups, which need a full resync first. */
+async function finishEditorSync(chainHome: string): Promise<void> {
+  const records = await listEditorSyncRecords(chainHome);
+  const named = records.flatMap(({ kind, name }) => (kind && name && isSafeName(name) ? [{ kind, name }] : []));
+
+  const names = new Set(named.map((record) => record.name));
+  const present =
+    names.size > 0 ? (await listAssets(chainHome)).filter((asset) => names.has(asset.name)) : [];
+  const presentKeys = new Set(present.map((asset) => `${asset.kind}/${asset.name}`));
+
+  // Removals first, then every asset with that name: kinds can share one editor
+  // path (skills and prompts both use <name>/SKILL.md).
+  for (const { kind, name } of named) {
+    if (!presentKeys.has(`${kind}/${name}`)) {
+      await syncAssetToEditors(chainHome, kind, name, null);
+    }
+  }
+  for (const { kind, name } of present) {
+    await syncAssetToEditors(chainHome, kind, name, await getAsset(chainHome, kind, name));
+  }
+  for (const { kind, name } of named) {
+    await clearEditorSyncPending(chainHome, kind, name);
+  }
+  for (const { operationId } of records) {
+    if (operationId) {
+      await clearBulkSyncPending(chainHome, operationId);
+    }
+  }
+}
+
+/** Brings every unfinished projection back in line with the hub. */
+export async function retryEditorSync(chainHomeInput?: string): Promise<RetryEditorSyncResult> {
+  const chainHome = resolveChainHome(chainHomeInput);
+  if ((await listEditorSyncRecords(chainHome)).some((record) => !record.kind)) {
+    await resyncEditors(chainHome);
+  }
+  await finishEditorSync(chainHome);
+
+  return { remaining: (await listEditorSyncRecords(chainHome)).length };
 }
 
 /**

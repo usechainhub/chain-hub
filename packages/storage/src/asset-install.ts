@@ -18,7 +18,7 @@ import {
 import { installLockKey, mutateInstallLock } from "./install-lock.js";
 import { runSecurityGate } from "./security-gate.js";
 import type { SecurityExtraScanner } from "./security-scan.js";
-import { pathExists } from "./shared.js";
+import { isPathInsideHub, pathExists } from "./shared.js";
 import { getAsset } from "./core.js";
 
 const execFileAsync = promisify(execFile);
@@ -116,7 +116,9 @@ export async function installAssetFromSource(
     if (input.path) {
       sourceRoot = path.resolve(input.path);
       sourceType = "path";
-      source = sourceRoot;
+      // A path inside the hub folder is managed state, not an upstream source —
+      // record it as hub-owned so the installed copy stays editable.
+      source = isPathInsideHub(chainHome, sourceRoot) ? `hub://${sourceRoot}` : sourceRoot;
     } else {
       const cloned = await cloneRepo(input.repo!);
       cleanupDir = cloned.cleanupDir;
